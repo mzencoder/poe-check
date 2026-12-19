@@ -19,9 +19,17 @@ jobs:
           go-version-file: go.mod
       - name: Check sources
         run: go vet ./...
+      - name: Embed the Windows icon
+        run: go generate ./...
       - name: Build Windows x64 GUI
         run: go build -trimpath -buildvcs=false -ldflags="-s -w -H=windowsgui" -o dist/DivineDPS.exe .
       - name: Test weapon math, rendering, Windows UI and clipboard
         env:
           POECHECK_UI_TEST: '1'
         run: go test -count=1 -v -timeout 60s ./...
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DivineDPS-win-x64
+          path: dist/DivineDPS.exe
+          if-no-files-found: error
+          retention-days: 7

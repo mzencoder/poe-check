@@ -109,16 +109,24 @@ func (c *copyListener) event(msg uint32, param uintptr) {
 		c.change = event
 		c.sequence, _, _ = getClipboardSequence.Call()
 	}
-	// Unsigned subtraction also handles GetMessageTime wrapping every 49 days.
-	if c.press.window != game || c.change.window != game || c.change.tick-c.press.tick > 1000 {
+	if !c.consume(game) {
 		return
 	}
-	c.press, c.change = copyEvent{}, copyEvent{}
 	if text := readClipboard(game, c.sequence); text != "" && gameWindow() == game {
 		onClipboard(text)
 		showOverlay(game)
 		redrawMain()
 	}
+}
+
+// Unsigned subtraction accommodates GetMessageTime wrapping every 49 days.
+// Clear both events before opening the clipboard, even if the read fails.
+func (c *copyListener) consume(game uintptr) bool {
+	if game == 0 || c.press.window != game || c.change.window != game || c.change.tick-c.press.tick > 1000 {
+		return false
+	}
+	c.press, c.change = copyEvent{}, copyEvent{}
+	return true
 }
 
 // The optional game handle restricts an automatic read to a fresh copy from

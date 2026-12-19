@@ -1,4 +1,5 @@
 /dist/
 *.exe
 *.test
+rsrc_windows_*.syso
 .DS_Store

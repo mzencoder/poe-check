@@ -169,3 +169,27 @@ func putTestItem(t *testing.T, owner uintptr, text string) bool {
 	}
 	return true // system owns the handle
 }
+
+func TestManualCopyGate(t *testing.T) {
+	for _, test := range []struct {
+		label         string
+		press, change copyEvent
+		want          bool
+	}{
+		{"no press", copyEvent{}, copyEvent{1, 100}, false},
+		{"no change", copyEvent{1, 100}, copyEvent{}, false},
+		{"other window", copyEvent{1, 100}, copyEvent{2, 110}, false},
+		{"stale copy", copyEvent{1, 100}, copyEvent{1, 99}, false},
+		{"late update", copyEvent{1, 100}, copyEvent{1, 1101}, false},
+		{"same tick", copyEvent{1, 100}, copyEvent{1, 100}, true},
+		{"new item", copyEvent{1, 100}, copyEvent{1, 250}, true},
+		{"clock wrapped", copyEvent{1, ^uint32(1)}, copyEvent{1, 3}, true},
+	} {
+		t.Run(test.label, func(t *testing.T) {
+			c := copyListener{change: test.change, press: test.press}
+			if c.consume(1) != test.want || c.consume(1) {
+				t.Error("wrong number of allowed reads")
+			}
+		})
+	}
+}

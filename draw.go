@@ -1,5 +1,7 @@
 package main
 
+//go:generate go run github.com/akavel/rsrc@v0.10.2 -ico assets/divine.ico -arch amd64
+
 import (
 	"image"
 	"image/color"

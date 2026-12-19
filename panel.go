@@ -106,7 +106,7 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 	}
 	if overlay {
 		c.box(24, 457, 396, 1, 0, rule)
-		c.text(24, 485, 396, 14, false, muted, center, "После следующей сферы снова нажми Ctrl+C")
+		c.text(24, 485, 396, 14, false, muted, center, "Чтобы обновить расчёт, снова нажми Ctrl+C")
 	} else {
 		color, cta := raised, gold
 		if hover == "demo" {
@@ -190,15 +190,16 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 	}
 	col(255, "Параметр", "Мин.", "Сейчас", "Макс.", muted, false)
 	c.box(37, 270, 370, 1, 0, rule)
-	col(288, fmt.Sprintf("DPS · %d%%", r.quality), display(lo), display(now), display(hi), white, true)
+	col(288, fmt.Sprintf("Кач. %d%%", r.quality), display(lo), display(now), display(hi), white, true)
 	if r.quality < 20 {
-		col(314, "DPS · 20%", display(r.at20[minimum].total()), display(r.at20[current].total()), display(r.at20[maximum].total()), gold, true)
+		col(314, "При 20% кач.", display(r.at20[minimum].total()), display(r.at20[current].total()), display(r.at20[maximum].total()), gold, true)
 	} else {
 		col(314, "Физ. DPS", display(r.min.dps(physical)), display(r.now.dps(physical)), display(r.max.dps(physical)), light, false)
 	}
 	col(340, "Атак / сек.", display(2*r.min.aps), display(2*r.now.aps), display(2*r.max.aps), light, false)
 	target := r.target(screen.goal)
-	hint := "До цели " + display(max(0, target-now)) + " DPS"
+	// Match the delta to the two displayed values, rounded to hundredths.
+	hint := "До цели " + display(max(0, (target+1)/2-(now+1)/2)*2) + " DPS"
 	hue := light
 	if now >= target {
 		hint = "Цель достигнута"

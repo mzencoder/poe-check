@@ -197,3 +197,19 @@ Adds 10(8-12) to 16(14-20) Fire Damage`)
 		t.Error(r)
 	}
 }
+
+func TestAttackTimeRounding(t *testing.T) {
+	r := evaluate(`Item Class: Daggers
+Rarity: Rare
+A
+B
+--------
+Physical Damage: 10-20
+Attacks per Second: 2.14 (augmented)
+--------
+{ Suffix Modifier }
+16(15-17)% increased Attack Speed`)
+	if r.reason != "" || r.min.aps != 213 || r.max.aps != 216 {
+		t.Error(r)
+	}
+}
