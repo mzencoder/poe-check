@@ -185,3 +185,7 @@ func (c *canvas) wrap(y int, s string) {
 	}
 	c.text(39, y, 366, 15, false, light, center, line)
 }
+
+func (c *canvas) textWidth(text string, size int, bold bool) int {
+	return int(math.Round(float64(font.MeasureString(c.face(size, bold), text).Ceil()) / c.scale))
+}

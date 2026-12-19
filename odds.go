@@ -8,11 +8,11 @@ type magnitudeRoll struct {
 }
 
 // Counts assume independent, uniform integer rolls within each copied range.
-// Only values affecting weapon DPS matter. Keep counts unnormalized until the
+// Only values affecting physical DPS matter. Keep counts unnormalized until the
 // end, so ordinary items can be checked against a brute force enumeration.
 type divineOdds struct {
 	total, better, worse, gain float64
-	reaches                    [101]float64
+	reaches                    [101]float64 // position between minimum and maximum
 }
 
 func (o *divineOdds) add(d dpsRange, value int, weight float64) {
@@ -29,8 +29,7 @@ func (o *divineOdds) add(d dpsRange, value int, weight float64) {
 	o.reaches[bucket] += weight
 }
 
-// Combine equal outcomes as we go. This lets a bow with several different
-// flat damage rolls be evaluated without enumerating billions of full items.
+// Combine equal outcomes as we go, preserving their multiplicities.
 type histogram map[int]float64
 
 // Limit work on the window thread for malformed or unusually complex items.
@@ -55,31 +54,17 @@ func (budget *oddsBudget) addRoll(h histogram, r roll, scale int) histogram {
 	return out
 }
 
-func (budget *oddsBudget) convolve(a, b histogram) histogram {
-	if !budget.spend(len(a) * len(b)) {
-		return nil
-	}
-	out := histogram{}
-	for x, nx := range a {
-		for y, ny := range b {
-			out[x+y] += nx * ny
-		}
-	}
-	return out
-}
-
-// A local percentage is shared by both endpoints of a damage type.
+// A local percentage is shared by both endpoints of physical damage.
 // Apply it to each endpoint before rounding and summing, as in baseWeapon.apply.
-func (budget *oddsBudget) damage(k damageType, lo, hi, inc histogram, elem int) histogram {
+func (budget *oddsBudget) damage(lo, hi, inc histogram) histogram {
 	out := histogram{}
 	var t totals
-	t.inc[elemental] = elem
 	for pct, np := range inc {
 		if !budget.spend(len(lo) * len(hi)) {
 			return nil
 		}
-		t.inc[k] = pct
-		f := t.factor(k, 20)
+		t.inc[physical] = pct
+		f := t.factor(physical, 20)
 		for a, na := range lo {
 			left := roundRatio(a*f, 10000)
 			for b, nb := range hi {
@@ -93,7 +78,27 @@ func (budget *oddsBudget) damage(k damageType, lo, hi, inc histogram, elem int) 
 func divineDistribution(w weapon, b baseWeapon, d dpsRange) divineOdds {
 	var o divineOdds
 	budget := oddsBudget(1500000)
-	if !d.variable() || len(w.magnitudeRolls) > 16 {
+	if !d.variable() {
+		return o
+	}
+	// Ignore all other damage types, even when they have large roll ranges.
+	var mods []modifier
+	var scaled [speed + 1]bool
+	for _, m := range w.mods {
+		if m.kind == physical || m.kind == speed {
+			mods = append(mods, m)
+			if m.explicit && !m.unscalable {
+				scaled[m.kind] = true
+			}
+		}
+	}
+	var rolls []magnitudeRoll
+	for _, m := range w.magnitudeRolls {
+		if scaled[m.kind] {
+			rolls = append(rolls, m)
+		}
+	}
+	if len(rolls) > 16 {
 		return o
 	}
 	// Condition on each magnitude roll once for the WHOLE item, including
@@ -102,7 +107,7 @@ func divineDistribution(w weapon, b baseWeapon, d dpsRange) divineOdds {
 	var visit func([]magnitudeRoll) bool
 	visit = func(rest []magnitudeRoll) bool {
 		if len(rest) == 0 {
-			return budget.count(w.mods, mags, b, d, &o)
+			return budget.count(mods, mags, b, d, &o)
 		}
 		m := rest[0]
 		original := mags[m.kind]
@@ -117,7 +122,7 @@ func divineDistribution(w weapon, b baseWeapon, d dpsRange) divineOdds {
 		mags[m.kind] = original
 		return true
 	}
-	if !visit(w.magnitudeRolls) {
+	if !visit(rolls) {
 		return divineOdds{}
 	}
 	for i := 99; i >= 0; i-- {
@@ -127,45 +132,33 @@ func divineDistribution(w weapon, b baseWeapon, d dpsRange) divineOdds {
 }
 
 func (budget *oddsBudget) count(mods []modifier, mags map[damageType]roll, b baseWeapon, d dpsRange, o *divineOdds) bool {
-	var lo, hi [kinds]histogram
-	var inc [speed + 1]histogram
-	for k, p := range b.damage {
-		lo[k], hi[k] = histogram{p.low: 1}, histogram{p.high: 1}
-	}
-	for k := range inc {
-		inc[k] = histogram{0: 1}
-	}
+	p := b.damage[physical]
+	lo, hi := histogram{p.low: 1}, histogram{p.high: 1}
+	inc, rates := histogram{0: 1}, histogram{0: 1}
 	for _, m := range mods {
-		k, scale := m.kind, m.multiplier(minimum, mags)
-		if m.percent {
-			inc[k] = budget.addRoll(inc[k], m.value, scale)
-		} else {
-			lo[k] = budget.addRoll(lo[k], m.value, scale)
-			hi[k] = budget.addRoll(hi[k], m.upper, scale)
+		scale := m.multiplier(minimum, mags)
+		switch {
+		case m.kind == speed:
+			rates = budget.addRoll(rates, m.value, scale)
+		case m.percent:
+			inc = budget.addRoll(inc, m.value, scale)
+		default:
+			lo = budget.addRoll(lo, m.value, scale)
+			hi = budget.addRoll(hi, m.upper, scale)
 		}
 		if *budget < 0 {
 			return false
 		}
 	}
 
-	// Global elemental damage is another shared roll, not one per element.
-	for elem, weight := range inc[elemental] {
-		sum := histogram{0: 1}
-		for k := physical; k < kinds; k++ {
-			part := budget.damage(k, lo[k], hi[k], inc[k], elem)
-			sum = budget.convolve(sum, part)
-			if *budget < 0 {
-				return false
-			}
-		}
-		if !budget.spend(len(inc[speed]) * len(sum)) {
-			return false
-		}
-		for speedBonus, count := range inc[speed] {
-			aps := roundRatio(b.speedBase*(100+speedBonus), b.speedDivisor)
-			for damage, n := range sum {
-				o.add(d, damage*aps, weight*count*n)
-			}
+	sum := budget.damage(lo, hi, inc)
+	if !budget.spend(len(rates) * len(sum)) {
+		return false
+	}
+	for speedBonus, count := range rates {
+		aps := roundRatio(b.speedBase*(100+speedBonus), b.speedDivisor)
+		for damage, n := range sum {
+			o.add(d, damage*aps, count*n)
 		}
 	}
 	return true

@@ -1,5 +1,5 @@
 #define AppName "Divine DPS"
-#define AppVersion "1.3.1"
+#define AppVersion "1.4.0"
 #define AppExe "DivineDPS.exe"
 
 [Setup]
@@ -41,4 +41,10 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{ap
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
 
 [Run]
-Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait
+Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait; Check: ShouldLaunchApp
+
+[Code]
+function ShouldLaunchApp: Boolean;
+begin
+  Result := ExpandConstant('{param:DIVINEUPDATE|0}') <> '1';
+end;

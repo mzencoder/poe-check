@@ -29,13 +29,14 @@ const (
 )
 
 type panelState struct {
-	result    report
-	demo      bool
-	highDemo  bool
-	goal      int
-	threshold int
-	settings  bool
-	edit      thresholdEdit
+	result       report
+	demo         bool
+	highDemo     bool
+	goal         int
+	threshold    int
+	settings     bool
+	edit         thresholdEdit
+	updateStatus string
 }
 
 var screen = panelState{goal: defaultGoal, threshold: defaultThreshold}
@@ -97,7 +98,7 @@ func hitTest(x, y int) string {
 	for _, group := range [][]control{windowControls, active} {
 		for _, b := range group {
 			if x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h {
-				if (b.id == "less" || b.id == "more") && !screen.result.dpsAt20().variable() {
+				if (b.id == "less" || b.id == "more") && !screen.result.physicalAt20().variable() {
 					return ""
 				}
 				return b.id
@@ -149,7 +150,7 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 	}
 	if overlay {
 		c.box(24, 457, 396, 1, 0, rule)
-		c.text(24, 485, 396, 14, false, muted, center, "Клик закроет окно     ·     Ctrl+C обновит расчёт")
+		c.text(24, 485, 396, 14, false, muted, center, "Клик вне окна закроет его    ·    Ctrl+C обновит")
 	} else {
 		example := "Пример"
 		if screen.demo && !screen.highDemo {
@@ -164,7 +165,7 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 func (c *canvas) welcome() {
 	c.gem(196, 81, 52)
 	c.text(20, 165, 404, 26, true, white, center, "Проверь оружие")
-	c.text(20, 194, 404, 15, false, light, center, "Узнай границы DPS после Divine Orb")
+	c.text(20, 194, 404, 15, false, light, center, "Узнай границы физического DPS после Divine Orb")
 	c.box(24, 226, 396, 124, 11, raised)
 	c.text(24, 254, 396, 16, true, white, center, "Наведи курсор на оружие в PoE 2")
 	c.box(154, 277, 82, 42, 7, rule)
@@ -180,7 +181,7 @@ func (c *canvas) welcome() {
 func (c *canvas) failure(r report) {
 	c.text(24, 94, 396, 21, true, gold, center, r.name)
 	if r.now.aps != 0 {
-		c.text(24, 133, 396, 19, true, white, center, fmt.Sprintf("При качестве %d%% · %s DPS", r.quality, display(r.now.total())))
+		c.text(24, 133, 396, 19, true, white, center, fmt.Sprintf("При качестве %d%% · %s физ. DPS", r.quality, display(r.now.dps(physical))))
 		c.damageBreakdown(r.now, 174)
 	}
 	c.box(24, 214, 396, 144, 10, raised)
@@ -211,26 +212,26 @@ func (c *canvas) damageBreakdown(s stats, y int) {
 	if s.dps(chaos) > 0 {
 		for i, part := range []struct {
 			label string
-			kind  damageType
+			value int
 			color int
-		}{{"Физ.", physical, light}, {"Стих.", elemental, ice}, {"Хаос", chaos, violet}} {
+		}{{"Всего", s.total(), light}, {"Стих.", s.dps(elemental), ice}, {"Хаос", s.dps(chaos), violet}} {
 			x := 24 + i*136
 			c.text(x, y, 42, 14, false, muted, left, part.label)
-			c.text(x+42, y, 82, 20, true, part.color, right, display(s.dps(part.kind)))
+			c.text(x+42, y, 82, 20, true, part.color, right, display(part.value))
 		}
 		return
 	}
-	c.text(24, y, 80, 16, false, muted, left, "Физ. DPS")
-	c.text(104, y, 102, 24, true, light, right, display(s.dps(physical)))
+	c.text(24, y, 88, 16, false, muted, left, "Общ. DPS")
+	c.text(110, y, 96, 23, true, light, right, display(s.total()))
 	c.box(221, y-10, 1, 20, 0, rule)
 	c.text(238, y, 80, 16, false, muted, left, "Стих. DPS")
-	c.text(318, y, 102, 24, true, ice, right, display(s.dps(elemental)))
+	c.text(318, y, 102, 23, true, ice, right, display(s.dps(elemental)))
 }
 
 func (c *canvas) results(r report, overlay bool, hover string) {
 	if r.quality != 20 {
-		c.text(24, 74, 234, 21, true, gold, left, r.name)
-		c.text(258, 74, 162, 13, false, muted, right, fmt.Sprintf("При %d%% · %s DPS", r.quality, display(r.now.total())))
+		c.text(24, 74, 214, 21, true, gold, left, r.name)
+		c.text(238, 74, 182, 13, false, muted, right, fmt.Sprintf("При %d%% · %s физ. DPS", r.quality, display(r.now.dps(physical))))
 	} else {
 		c.text(24, 74, 396, 21, true, gold, left, r.name)
 	}
@@ -247,9 +248,15 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 	}
 	info = append(info, bonus)
 	c.text(24, 97, 396, 14, false, muted, left, strings.Join(info, "   ·   "))
-	d := r.dpsAt20()
+	d := r.physicalAt20()
 	now, lo, hi := d.now, d.lo, d.hi
-	c.text(22, 136, 238, 37, true, white, left, display(now)+" DPS")
+	number := display(now)
+	size := 37
+	for size > 22 && c.textWidth(number, size, true) > 155 {
+		size--
+	}
+	c.text(22, 136, 155, size, true, white, left, number)
+	c.text(31+c.textWidth(number, size, true), 141, 98, 19, true, light, left, "физ. DPS")
 	c.text(260, 125, 160, 20, true, mint, right, d.label())
 	c.text(260, 148, 160, 14, false, gold, right, "При качестве 20%")
 	c.damageBreakdown(r.at20[current], 178)
@@ -271,8 +278,13 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 	}
 	if !d.variable() {
 		c.box(24, 251, 396, 132, 10, raised)
-		c.text(24, 299, 396, 18, true, white, center, "Divine Orb не изменит DPS")
-		c.text(24, 333, 396, 15, false, muted, center, "Все доступные роллы дают тот же урон.")
+		if d.hi == 0 {
+			c.text(24, 299, 396, 18, true, white, center, "Нет физического урона")
+			c.text(24, 333, 396, 15, false, muted, center, "Шанс для физического DPS не рассчитывается.")
+			return
+		}
+		c.text(24, 299, 396, 18, true, white, center, "Divine Orb не изменит физ. DPS")
+		c.text(24, 333, 396, 15, false, muted, center, "Все роллы дают тот же физический урон.")
 		return
 	}
 	c.oddsPanel(r.odds, d, screen.goal)
@@ -285,10 +297,10 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 		hue = mint
 	}
 	if now == hi {
-		hint = "Максимальный ролл DPS"
+		hint = "Максимальный физ. DPS"
 		hue = mint
 	}
-	c.text(26, 405, 242, 16, true, white, left, "Цель "+display(target)+" DPS")
+	c.text(26, 405, 242, 16, true, white, left, "Цель "+display(target)+" физ. DPS")
 	c.text(26, 429, 242, 14, false, hue, left, hint)
 	if overlay {
 		c.text(268, 417, 150, 16, true, gold, right, fmt.Sprintf("Цель %d%%", screen.goal))

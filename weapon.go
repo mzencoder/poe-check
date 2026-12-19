@@ -84,6 +84,10 @@ func (r report) dpsAt20() dpsRange {
 	return dpsRange{r.at20[minimum].total(), r.at20[current].total(), r.at20[maximum].total()}
 }
 
+func (r report) physicalAt20() dpsRange {
+	return dpsRange{r.at20[minimum].dps(physical), r.at20[current].dps(physical), r.at20[maximum].dps(physical)}
+}
+
 func (d dpsRange) variable() bool { return d.hi > d.lo }
 
 // The bar and the roll percentage use the same linear scale. Reserve
@@ -243,7 +247,7 @@ func evaluate(text string) report {
 		// base so quality never scales elemental damage or stacks twice.
 		r.at20 = [3]stats{b.apply(t, 20), b.apply(tmin, 20), b.apply(tmax, 20)}
 	}
-	if d := r.dpsAt20(); d.variable() {
+	if d := r.physicalAt20(); d.variable() {
 		r.odds = divineDistribution(w, b, d)
 	}
 	return r

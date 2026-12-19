@@ -104,7 +104,6 @@ func (c *copyListener) event(msg uint32, param uintptr) {
 			return
 		}
 		c.press = event
-		closeOverlay()
 	} else {
 		c.change = event
 		c.sequence, _, _ = getClipboardSequence.Call()

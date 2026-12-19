@@ -17,7 +17,7 @@ func TestCelebration(t *testing.T) {
 		t.Fatal("ordinary roll triggered effect")
 	}
 	act("demo")
-	if !screen.result.celebrates(defaultThreshold) || screen.result.dpsAt20().now != 391020 {
+	if !screen.result.celebrates(defaultThreshold) || screen.result.physicalAt20().now != 391020 {
 		t.Fatalf("expected 1955.10 DPS, got %+v", screen.result)
 	}
 	for _, tc := range []struct {
@@ -31,11 +31,11 @@ func TestCelebration(t *testing.T) {
 		}
 	}
 	r := evaluate(demoItem)
-	if !r.celebrates(744) || r.celebrates(745) || !r.celebrates(700) {
+	if !r.celebrates(485) || r.celebrates(486) || r.celebrates(700) {
 		t.Error("threshold should use the current 20% roll, not real quality or potential max")
 	}
 	r.reason = "invalid"
-	if r.celebrates(744) {
+	if r.celebrates(485) {
 		t.Error("invalid result triggered an effect")
 	}
 	if len(gruntWAV) < 44 || string(gruntWAV[:4]) != "RIFF" || string(gruntWAV[8:12]) != "WAVE" || len(gruntWAV) > 44100 {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"image"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +30,7 @@ func TestWindowsUI(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, `dist\DivineDPS.exe`)
 	dir := t.TempDir()
-	cmd.Env = append(os.Environ(), "APPDATA="+dir)
+	cmd.Env = append(os.Environ(), "APPDATA="+dir, "DIVINEDPS_NO_UPDATE=1")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -149,13 +150,13 @@ func TestWindowsUI(t *testing.T) {
 			t.Fatalf("saved threshold %q, want %q", got, value)
 		}
 	}
-	saveThreshold("740")
+	saveThreshold("480")
 	click("demo", 96, 488)
 	if shown, _, _ := visible.Call(findChild(celebrationTitle)); shown == 0 {
-		t.Fatal("744.78 DPS did not trigger a celebration at 740")
+		t.Fatal("485.93 DPS did not trigger a celebration at 480")
 	}
 	saveThreshold("2000")
-	for _, dps := range []string{"1955.10", "744.78"} {
+	for _, dps := range []string{"1955.10", "485.93"} {
 		click("demo", 96, 488)
 		if findChild(celebrationTitle) != 0 {
 			t.Fatalf("%s DPS triggered a celebration below 2000", dps)
@@ -220,23 +221,25 @@ func TestOverlayClickDismissal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer destroyWindow.Call(dummy)
-	oldMain, oldOverlay, oldGame, oldAnimation := mainWindow, overlayWindow, overlayGame, animation
-	oldListening := listeningForClick
+	oldMain, oldOverlay, oldAnimation := mainWindow, overlayWindow, animation
+	oldListening, oldButtons := listeningForClick, heldMouseButtons
 	checkRegistration := os.Getenv("GITHUB_ACTIONS") == "true" && os.Getenv("POECHECK_UI_TEST") == "1"
-	mainWindow, overlayWindow, overlayGame = dummy, 0, 0
+	mainWindow, overlayWindow = dummy, 0
 	listeningForClick = false
 	animation.hwnd, animation.owner = 0, 0
 	defer func() {
 		closeOverlay()
-		listeningForClick = oldListening
-		mainWindow, overlayWindow, overlayGame, animation = oldMain, oldOverlay, oldGame, oldAnimation
+		listeningForClick, heldMouseButtons = oldListening, oldButtons
+		mainWindow, overlayWindow, animation = oldMain, oldOverlay, oldAnimation
 	}()
 	isWindow := user32.NewProc("IsWindow")
 	getStyle := user32.NewProc("GetWindowLongW")
 	send := user32.NewProc("SendMessageW")
+	// A 150% panel on a secondary display left of and above the primary.
+	frame := image.NewRGBA(image.Rect(0, 0, panelWidth*3/2, panelHeight*3/2))
+	pos := winPoint{-880, -920}
 	// Left, right, middle, X1, X2, and left-down alongside right-up.
-	for _, down := range []uint16{0x01, 0x04, 0x10, 0x40, 0x100, 0x09} {
-		overlayGame = dummy
+	for i, down := range []uint16{0x01, 0x04, 0x10, 0x40, 0x100, 0x09} {
 		overlayWindow = newOverlay()
 		hwnd := overlayWindow
 		if alive, _, _ := isWindow.Call(hwnd); alive == 0 {
@@ -247,22 +250,40 @@ func TestOverlayClickDismissal(t *testing.T) {
 		if style&testOverlayStyle != testOverlayStyle || int32(hit) != -1 {
 			t.Fatalf("overlay is not a passive topmost window: style=%#x hit=%d", style, int32(hit))
 		}
+		if err := drawLayer(hwnd, frame, &pos); err != nil {
+			t.Fatal(err)
+		}
+		var r winRect
+		if ok, _, err := getWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r))); ok == 0 {
+			t.Fatal(err)
+		}
+		inside := []winPoint{{r.left, r.top}, {r.right - 1, r.bottom - 1}, {(r.left + r.right) / 2, (r.top + r.bottom) / 2}}
+		outside := []winPoint{{r.left - 1, r.top}, {r.right, r.top}, {r.left, r.top - 1}, {r.left, r.bottom}}
+		point := outside[i%len(outside)]
 		if checkRegistration {
-			listeningForClick = watchMouse(hwnd)
+			beginClickWatch(hwnd)
 			if !listeningForClick || !mouseRegisteredFor(t, hwnd) {
 				t.Fatal("mouse registration failed")
 			}
 		}
+		send.Call(hwnd, 0x0008, 0, 0)         // WM_KILLFOCUS
+		windowProc(mainWindow, wmTimer, 1, 0) // legacy expiry timer
+		for _, p := range inside {
+			overlayMouseInput(down, p)
+			if alive, _, _ := isWindow.Call(hwnd); alive == 0 || overlayWindow != hwnd {
+				t.Fatalf("inside press at %+v dismissed panel %+v", p, r)
+			}
+		}
 		// Movement, vertical/horizontal wheel and each button release.
 		for _, flags := range []uint16{0, 0x400, 0x800, 0x02, 0x08, 0x20, 0x80, 0x200} {
-			overlayMouseInput(flags)
-			if alive, _, _ := isWindow.Call(hwnd); alive == 0 || overlayWindow != hwnd || overlayGame != dummy {
+			overlayMouseInput(flags, point)
+			if alive, _, _ := isWindow.Call(hwnd); alive == 0 || overlayWindow != hwnd {
 				t.Fatalf("non-click flags %#x dismissed the overlay", flags)
 			}
 		}
-		overlayMouseInput(down)
-		if alive, _, _ := isWindow.Call(hwnd); alive != 0 || overlayWindow != 0 || overlayGame != 0 {
-			t.Fatalf("button flags %#x left the overlay alive or its state uncleared", down)
+		overlayMouseInput(down, point)
+		if alive, _, _ := isWindow.Call(hwnd); alive != 0 || overlayWindow != 0 {
+			t.Fatalf("outside click %#x at %+v left the overlay alive or its state uncleared", down, point)
 		}
 		if checkRegistration && (listeningForClick || mouseRegisteredFor(t, hwnd)) {
 			t.Fatal("mouse subscription survived overlay dismissal")

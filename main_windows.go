@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"runtime"
 	"syscall"
-	"time"
 	"unsafe"
 )
 
@@ -71,8 +70,6 @@ var (
 
 	// All mutable UI state is confined to the thread running the message loop.
 	mainWindow, overlayWindow uintptr
-	overlayGame               uintptr
-	overlayUntil              time.Time
 	mainScale                 = 1.0
 	wasMinimized              bool
 	hovered, pressed          string
@@ -119,6 +116,7 @@ func main() {
 		message(fmt.Sprint("Автоматический показ в игре недоступен. Вставьте предмет в это окно через Ctrl+V.\n\n", err))
 	}
 
+	startUpdater()
 	var msg struct {
 		window         uintptr
 		id             uint32
@@ -129,7 +127,11 @@ func main() {
 	}
 	for {
 		status, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
-		if int32(status) <= 0 {
+		if int32(status) == 0 {
+			finishUpdates()
+			return
+		}
+		if int32(status) < 0 {
 			return
 		}
 		translateMessage.Call(uintptr(unsafe.Pointer(&msg)))
@@ -189,40 +191,30 @@ func redrawMain() {
 }
 
 func showOverlay(game uintptr) {
-	closeOverlay()
-	overlayWindow = newOverlay()
-	if overlayWindow == 0 {
+	next := newOverlay()
+	if next == 0 {
 		return
 	}
 	area, scale := panelArea(game)
 	frame := render(scale, true, "")
 	pos := panelPosition(area, frame, false)
-	if err := drawLayer(overlayWindow, frame, &pos); err != nil || gameWindow() != game {
-		closeOverlay()
+	if err := drawLayer(next, frame, &pos); err != nil {
+		destroyWindow.Call(next)
 		return
 	}
-	overlayGame = game
-	// A mouse subscription belongs only to this result. A timer also
-	// cleans up on Alt+Tab and is the fallback if registration fails.
-	listeningForClick = watchMouse(overlayWindow)
-	overlayUntil = time.Now().Add(10 * time.Second)
+	// Keep the old result until the replacement has been copied and drawn.
+	closeOverlay()
+	overlayWindow = next
+	beginClickWatch(overlayWindow)
 	showWindow.Call(overlayWindow, 4) // SW_SHOWNOACTIVATE
-	if timer, _, _ := setTimer.Call(mainWindow, 1, 100, 0); timer == 0 {
-		closeOverlay()
-		return
-	}
 	startCelebration(overlayWindow)
 }
 
 func closeOverlay() {
 	stopCelebration()
 	if hwnd := overlayWindow; hwnd != 0 {
-		overlayWindow, overlayGame = 0, 0
-		if listeningForClick {
-			watchMouse(0)
-			listeningForClick = false
-		}
-		killTimer.Call(mainWindow, 1)
+		overlayWindow = 0
+		endClickWatch(hwnd)
 		destroyWindow.Call(hwnd)
 	}
 }
@@ -230,7 +222,7 @@ func closeOverlay() {
 func perform(action string) {
 	newResult := action == "demo" || action == "paste"
 	if newResult || action == "settings" {
-		closeOverlay()
+		stopCelebration()
 	}
 	switch action {
 	case "":
@@ -243,6 +235,8 @@ func perform(action string) {
 		return
 	case "paste":
 		onClipboard(readClipboard(0, 0))
+	case "updates":
+		checkUpdate()
 	case "save":
 		v, ok := screen.edit.value()
 		if !ok {
@@ -293,10 +287,19 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 		switch msg {
 		case wmInput:
 			flags := mouseButtons(lparam)
+			if flags&mouseDownMask == 0 {
+				break
+			}
+			point := clickPosition()
 			// Windows must finish its input cleanup before the HWND goes away.
 			result, _, _ := defWindowProc.Call(hwnd, uintptr(msg), wparam, lparam)
-			overlayMouseInput(flags)
+			overlayMouseInput(flags, point)
 			return result
+		case wmTimer:
+			if wparam == mousePollTimer && !listeningForClick {
+				pollMouseClick()
+			}
+			return 0
 		case 0x0010: // WM_CLOSE
 			closeOverlay()
 			return 0
@@ -377,13 +380,17 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 		case wmInput, wmClipboardUpdate:
 			listener.event(msg, lparam)
 			// WM_INPUT must also reach DefWindowProc for cleanup.
+		case wmUpdateResult:
+			receiveUpdate()
+			return 0
 		case wmTimer:
+			if wparam == updateTimer {
+				checkUpdate()
+				return 0
+			}
 			if wparam == celebrationTimer {
 				paintCelebration()
 				return 0
-			}
-			if wparam == 1 && overlayGame != 0 && (time.Now().After(overlayUntil) || gameWindow() != overlayGame) {
-				closeOverlay()
 			}
 		case wmDPIChanged, wmDisplayChange:
 			postMessage.Call(hwnd, wmReposition, 0, 0)

@@ -11,7 +11,7 @@ import (
 func TestPanel(t *testing.T) {
 	old := screen
 	defer func() { screen = old }()
-	screen = panelState{goal: defaultGoal, threshold: defaultThreshold}
+	screen = panelState{goal: defaultGoal, threshold: defaultThreshold, updateStatus: "Установлена последняя версия"}
 	if hitTest(96, 488) != "demo" || hitTest(308, 488) != "paste" || hitTest(296, 417) != "" {
 		t.Fatal("bad start controls")
 	}
@@ -138,8 +138,8 @@ func TestRollScale(t *testing.T) {
 
 func TestHeadlineAt20(t *testing.T) {
 	r := evaluate(demoItem)
-	d := r.dpsAt20()
-	if display(d.now) != "744.78" || display(r.now.total()) != "664.18" || d.label() != "Ролл 9.2%" || d.position(396) != 36 || display(d.target(50)) != "790.05" || d.target(95) != 167995 {
+	d := r.physicalAt20()
+	if display(d.now) != "485.93" || display(r.now.total()) != "664.18" || d.label() != "Ролл 7.9%" || d.position(396) != 31 || display(d.target(50)) != "531.20" || d.target(95) != 115924 {
 		t.Errorf("tempest: %+v %s %d", d, d.label(), d.target(95))
 	}
 }

@@ -3,12 +3,15 @@ package main
 import (
 	"image"
 	"image/draw"
+
+	"github.com/mzencoder/poe-check/internal/release"
 )
 
 var settingsControls = []control{
 	{"lower", 55, 246, 66, 54}, {"field", 131, 246, 182, 54}, {"raise", 323, 246, 66, 54},
-	{"reset", 124, 392, 196, 36},
+	{"reset", 130, 356, 184, 32},
 	{"cancel", 24, 462, 132, 42}, {"save", 166, 462, 254, 42},
+	{"updates", 307, 404, 113, 36},
 }
 
 func (c *canvas) button(b control, title, hover string, size int) {
@@ -30,11 +33,11 @@ func (c *canvas) button(b control, title, hover string, size int) {
 }
 
 func (c *canvas) settingsPage(hover string) {
-	sprite := pigAtHeight(c.px(100))
-	pos := image.Pt((c.Rect.Dx()-sprite.Rect.Dx())/2, c.px(71))
+	sprite := pigAtHeight(c.px(94))
+	pos := image.Pt((c.Rect.Dx()-sprite.Rect.Dx())/2, c.px(67))
 	draw.Draw(c.RGBA, sprite.Bounds().Add(pos), sprite, image.Point{}, draw.Over)
-	c.text(24, 198, 396, 23, true, white, center, "Когда показывать свинку?")
-	c.text(24, 223, 396, 14, false, muted, center, "Свинка, фейерверки и один хрюк")
+	c.text(24, 184, 396, 23, true, white, center, "Когда показывать свинку?")
+	c.text(24, 215, 396, 15, false, muted, center, "Порог физического DPS при качестве 20%")
 	c.button(settingsControls[0], "−10", hover, 18)
 	c.button(settingsControls[2], "+10", hover, 18)
 	field := settingsControls[1]
@@ -46,13 +49,15 @@ func (c *canvas) settingsPage(hover string) {
 	c.text(143, 273, 96, 27, true, white, center, screen.edit.text)
 	c.text(244, 273, 56, 16, true, gold, center, "DPS")
 	if _, ok := screen.edit.value(); !ok {
-		c.text(24, 323, 396, 15, true, coral, center, "Введи число от 1 до 99 999")
+		c.text(24, 327, 396, 15, true, coral, center, "Введи число от 1 до 99 999")
 	} else {
-		c.text(24, 323, 396, 15, false, light, center, "Введи число с клавиатуры или выбери шаг ±10")
+		c.text(24, 327, 396, 15, false, light, center, "Введи число с клавиатуры или выбери шаг ±10")
 	}
-	c.text(24, 351, 396, 14, false, muted, center, "Эффект сработает при этом DPS и выше.")
-	c.text(24, 371, 396, 14, false, muted, center, "Берём крупное число при качестве 20%.")
-	c.button(settingsControls[3], "Вернуть 900 DPS", hover, 14)
+	c.button(settingsControls[3], "Вернуть 900 физ. DPS", hover, 14)
+	c.box(24, 397, 396, 1, 0, rule)
+	c.text(24, 414, 273, 15, true, white, left, "Divine DPS "+release.Version)
+	c.text(24, 434, 273, 14, false, muted, left, screen.updateStatus)
+	c.button(settingsControls[6], "Проверить", hover, 14)
 	c.button(settingsControls[4], "Отмена", hover, 15)
 	c.button(settingsControls[5], "Сохранить", hover, 15)
 }
