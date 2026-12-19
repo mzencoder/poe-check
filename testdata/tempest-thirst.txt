@@ -1,0 +1,41 @@
+Item Class: Two Hand Swords
+Rarity: Rare
+Tempest Thirst
+Holy Longsword
+--------
+Physical Damage: 198-325 (augmented)
+Fire Damage: 137-197 (fire)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.55 (augmented)
+--------
+Requires: Level 75, 91 (augmented) Str, 64 (augmented) Dex
+--------
+Sockets: S S
+--------
+Item Level: 81
+--------
+36% increased Physical Damage (rune)
+--------
+{ Implicit Modifier }
+Purifies on Killing Blow
+--------
+Grants Skill: Level 18 Blood Pool
+--------
+{ Fractured Prefix Modifier "Carbonising" (Tier: 1) — Damage, Elemental, Fire, Attack }
+Adds 137(123-143) to 197(187-216) Fire Damage
+{ Prefix Modifier "Flaring" (Tier: 1) — Damage, Physical, Attack }
+Adds 36(34-51) to 58(58-86) Physical Damage
+{ Desecrated Prefix Modifier "Mercenary's" (Tier: 5) — Damage, Physical, Attack }
+36(35-44)% increased Physical Damage
++97(73-97) to Accuracy Rating
+{ Fractured Suffix Modifier "of Blood" (Tier: 1) }
+Your Sand Disks are Vampiric — Unscalable Value
+Trigger Blood Pool when your Sand Disks expire — Unscalable Value
+{ Suffix Modifier "of Battle" (Tier: 2) — Attack }
++4 to Level of all Melee Skills
+{ Crafted Suffix Modifier "of Infamy" (Tier: 2) — Attack, Speed }
+24(23-25)% increased Attack Speed
+--------
+Fractured Item
+--------
+Note: ~b/o 26 divine

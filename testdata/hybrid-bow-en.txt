@@ -1,0 +1,26 @@
+Item Class: Bows
+Rarity: Rare
+Thunder Wake
+Artillery Bow
+--------
+Quality: +20% (augmented)
+Physical Damage: 120-222 (augmented)
+Lightning Damage: 2-49 (lightning)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.20 (augmented)
+--------
+Sockets: S S
+--------
+Item Level: 52
+--------
+36% increased Physical Damage (rune)
+--------
+{ Prefix Modifier "Wicked" (Tier: 6) — Damage, Physical, Attack }
+83(65-84)% increased Physical Damage
+{ Desecrated Prefix Modifier "Mercenary's" (Tier: 5) — Damage, Physical, Attack }
+38(35-44)% increased Physical Damage
++83(73-97) to Accuracy Rating
+{ Prefix Modifier "Crackling" (Tier: 7) — Damage, Elemental, Lightning, Attack }
+Adds 2(1-2) to 49(36-52) Lightning Damage
+{ Crafted Suffix Modifier "of Ease" (Tier: 4) — Attack, Speed }
+9(8-10)% increased Attack Speed

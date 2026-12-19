@@ -1,0 +1,29 @@
+Item Class: Quarterstaves
+Rarity: Rare
+Gale Bough
+Dreaming Quarterstaff
+--------
+Quality: +23% (augmented)
+Physical Damage: 838-1 270 (augmented)
+Critical Hit Chance: 0.00%
+Attacks per Second: 1.90 (augmented)
+--------
+Sockets: S S S
+--------
+Item Level: 83
+--------
+40% increased Physical Damage (rune)
+--------
+{ Prefix Modifier "Flaring" (Tier: 1) — Damage, Physical, Attack — 15% Increased }
+Adds 51(37-55) to 92(63-94) Physical Damage
+{ Desecrated Prefix Modifier "Dictator's" (Tier: 1) — Damage, Physical, Attack — 15% Increased }
+78(75-79)% increased Physical Damage
++185(175-200) to Accuracy Rating
+{ Fractured Prefix Modifier "Merciless" (Tier: 1) — Damage, Physical, Attack — 15% Increased }
+179(170-179)% increased Physical Damage
+{ Suffix Modifier "of Destruction" (Tier: 1) — Physical — 15% Increased }
+15(10-15)% increased Explicit Physical Modifier magnitudes — Unscalable Value
+{ Suffix Modifier "of Celebration" (Tier: 1) — Attack, Speed }
+27(26-28)% increased Attack Speed
+--------
+Fractured Item

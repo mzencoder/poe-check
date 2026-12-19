@@ -1,0 +1,26 @@
+Item Class: Bows
+Rarity: Rare
+Hoarfrost Echo
+Warmonger Bow
+--------
+Physical Damage: 103-162 (augmented)
+Elemental Damage: 78-115 (cold), 1-43 (lightning)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.38 (augmented)
+--------
+Sockets: S S
+--------
+Item Level: 82
+--------
+36% increased Physical Damage (rune)
+--------
+{ Prefix Modifier "Razor-sharp" (Tier: 3) — Damage, Physical, Attack }
+Adds 20(16-24) to 35(28-42) Physical Damage
+{ Prefix Modifier "Crystalising" (Tier: 1) — Damage, Elemental, Cold, Attack }
+Adds 78(72-81) to 115(110-123) Cold Damage
+{ Prefix Modifier "Crackling" (Tier: 7) — Damage, Elemental, Lightning, Attack }
+Adds 1(1-2) to 43(36-52) Lightning Damage
+{ Fractured Suffix Modifier "of Renown" (Tier: 2) — Attack, Speed }
+15(14-16)% increased Attack Speed
+--------
+Fractured Item
