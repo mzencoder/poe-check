@@ -175,6 +175,9 @@ func (w *weapon) readMod(line string, g group) string {
 			sum[s] += v[s]
 		}
 		w.magnitudes[kind] = sum
+		if v[minimum] != v[maximum] {
+			w.magnitudeRolls = append(w.magnitudeRolls, magnitudeRoll{kind, v})
+		}
 		return ""
 	}
 	mod := modifier{kind: k, percent: inc, value: v, explicit: g.explicit, unscalable: unscalable, scale: g.scale}

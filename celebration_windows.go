@@ -35,7 +35,7 @@ var animation struct {
 // a topmost effect. On the desktop it stays behind other applications.
 func startCelebration(owner uintptr) {
 	stopCelebration()
-	if !screen.result.celebrates() {
+	if !screen.result.celebrates(screen.threshold) {
 		return
 	}
 	style := uintptr(exLayered | exTransparent | exToolWindow | exNoActivate)

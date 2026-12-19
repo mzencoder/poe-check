@@ -4,12 +4,16 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 	"unsafe"
 )
+
+const testOverlayStyle = exLayered | exTransparent | exToolWindow | exTopmost | exNoActivate
 
 // Exercise the release executable only on a disposable CI runner. Send window
 // messages directly to our own child process. No real keyboard, mouse, game,
@@ -24,6 +28,8 @@ func TestWindowsUI(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, `dist\DivineDPS.exe`)
+	dir := t.TempDir()
+	cmd.Env = append(os.Environ(), "APPDATA="+dir)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -41,18 +47,18 @@ func TestWindowsUI(t *testing.T) {
 		return hwnd
 	}
 	visible := user32.NewProc("IsWindowVisible")
-	var panel, overlay uintptr
+	var panel uintptr
 	for {
-		panel, overlay = findChild(appTitle), findChild("")
+		panel = findChild(appTitle)
 		shown, _, _ := visible.Call(panel)
-		if panel != 0 && overlay != 0 && shown != 0 {
+		if panel != 0 && shown != 0 {
 			break
 		}
 		select {
 		case err := <-done:
 			t.Fatalf("app exited during startup: %v", err)
 		case <-ctx.Done():
-			t.Fatalf("startup timed out, main=%#x overlay=%#x", panel, overlay)
+			t.Fatalf("startup timed out, main=%#x", panel)
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
@@ -67,13 +73,8 @@ func TestWindowsUI(t *testing.T) {
 		}
 		return result
 	}
-	if shown, _, _ := visible.Call(overlay); shown != 0 {
-		t.Fatal("overlay shown without a copy")
-	}
-	const wantStyle = exLayered | exTransparent | exToolWindow | exTopmost | exNoActivate
-	style, _, _ := user32.NewProc("GetWindowLongW").Call(overlay, ^uintptr(19)) // GWL_EXSTYLE
-	if style&wantStyle != wantStyle || int32(send(overlay, wmNCHitTest, 0, 0)) != -1 {
-		t.Fatalf("overlay is not a passive topmost window: %#x", style)
+	if overlay := findChild(""); overlay != 0 {
+		t.Fatalf("overlay %#x created before the first copy", overlay)
 	}
 	var bounds winRect
 	if ok, _, _ := getWindowRect.Call(panel, uintptr(unsafe.Pointer(&bounds))); ok == 0 || bounds.right <= bounds.left || bounds.bottom <= bounds.top {
@@ -83,15 +84,18 @@ func TestWindowsUI(t *testing.T) {
 	if send(panel, wmNCHitTest, 0, pack((bounds.right+bounds.left)/2, bounds.top+10)) != 2 {
 		t.Fatal("main window is not draggable")
 	}
+	sendClick := func(x, y int) {
+		point := pack(int32(x)*(bounds.right-bounds.left)/panelWidth, int32(y)*(bounds.bottom-bounds.top)/panelHeight)
+		send(panel, wmMouseMove, 0, point)
+		send(panel, wmLButtonDown, 1, point)
+		send(panel, wmLButtonUp, 0, point)
+	}
 	click := func(action string, x, y int) {
 		t.Helper()
 		if hitTest(x, y) != action {
 			t.Fatalf("missing %s button at %d,%d", action, x, y)
 		}
-		point := pack(int32(x)*(bounds.right-bounds.left)/panelWidth, int32(y)*(bounds.bottom-bounds.top)/panelHeight)
-		send(panel, wmMouseMove, 0, point)
-		send(panel, wmLButtonDown, 1, point)
-		send(panel, wmLButtonUp, 0, point)
+		sendClick(x, y)
 	}
 	click("demo", 96, 488)
 	if findChild(celebrationTitle) != 0 {
@@ -130,9 +134,37 @@ func TestWindowsUI(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
+	saveThreshold := func(value string) {
+		t.Helper()
+		click("settings", 285, 25)
+		for _, digit := range value {
+			send(panel, 0x0102, uintptr(digit), 1) // WM_CHAR replaces the selected threshold
+		}
+		sendClick(310, 483) // Save is on the child's settings page only.
+		data, err := os.ReadFile(filepath.Join(dir, "DivineDPS", "threshold.txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(string(data)); got != value {
+			t.Fatalf("saved threshold %q, want %q", got, value)
+		}
+	}
+	saveThreshold("740")
+	click("demo", 96, 488)
+	if shown, _, _ := visible.Call(findChild(celebrationTitle)); shown == 0 {
+		t.Fatal("744.78 DPS did not trigger a celebration at 740")
+	}
+	saveThreshold("2000")
+	for _, dps := range []string{"1955.10", "744.78"} {
+		click("demo", 96, 488)
+		if findChild(celebrationTitle) != 0 {
+			t.Fatalf("%s DPS triggered a celebration below 2000", dps)
+		}
+	}
+
 	// Smoke-test the native clipboard and the exact layered rendering path on
 	// a hidden surrogate. CI workers need not have an interactive input desktop.
-	fake, _, err := createWindow.Call(wantStyle, uintptr(unsafe.Pointer(wide("STATIC"))),
+	fake, _, err := createWindow.Call(testOverlayStyle, uintptr(unsafe.Pointer(wide("STATIC"))),
 		uintptr(unsafe.Pointer(wide("Divine DPS test surface"))), wsPopup, 0, 0, 1, 1, 0, 0, 0, 0)
 	if fake == 0 {
 		t.Fatal(err)
@@ -165,6 +197,98 @@ func TestWindowsUI(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("app failed to close")
 	}
+}
+
+// Exercise the real popup and its input handler on one thread. Keep both
+// windows hidden and pass RAWMOUSE flags directly. Only opt-in CI runners
+// also check the lifetime of the Win32 mouse subscription.
+func TestOverlayClickDismissal(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := registerPanelClass(); err != nil {
+		t.Fatal(err)
+	}
+	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
+	defer func() {
+		if ok, _, err := user32.NewProc("UnregisterClassW").Call(uintptr(unsafe.Pointer(wide(panelClass))), instance); ok == 0 {
+			t.Errorf("unregister panel class: %v", err)
+		}
+	}()
+	dummy, _, err := createWindow.Call(exToolWindow|exNoActivate, uintptr(unsafe.Pointer(wide("STATIC"))),
+		0, wsPopup, 0, 0, 1, 1, 0, 0, 0, 0)
+	if dummy == 0 {
+		t.Fatal(err)
+	}
+	defer destroyWindow.Call(dummy)
+	oldMain, oldOverlay, oldGame, oldAnimation := mainWindow, overlayWindow, overlayGame, animation
+	oldListening := listeningForClick
+	checkRegistration := os.Getenv("GITHUB_ACTIONS") == "true" && os.Getenv("POECHECK_UI_TEST") == "1"
+	mainWindow, overlayWindow, overlayGame = dummy, 0, 0
+	listeningForClick = false
+	animation.hwnd, animation.owner = 0, 0
+	defer func() {
+		closeOverlay()
+		listeningForClick = oldListening
+		mainWindow, overlayWindow, overlayGame, animation = oldMain, oldOverlay, oldGame, oldAnimation
+	}()
+	isWindow := user32.NewProc("IsWindow")
+	getStyle := user32.NewProc("GetWindowLongW")
+	send := user32.NewProc("SendMessageW")
+	// Left, right, middle, X1, X2, and left-down alongside right-up.
+	for _, down := range []uint16{0x01, 0x04, 0x10, 0x40, 0x100, 0x09} {
+		overlayGame = dummy
+		overlayWindow = newOverlay()
+		hwnd := overlayWindow
+		if alive, _, _ := isWindow.Call(hwnd); alive == 0 {
+			t.Fatalf("failed to create overlay for button flags %#x", down)
+		}
+		style, _, _ := getStyle.Call(hwnd, ^uintptr(19)) // GWL_EXSTYLE
+		hit, _, _ := send.Call(hwnd, wmNCHitTest, 0, 0)
+		if style&testOverlayStyle != testOverlayStyle || int32(hit) != -1 {
+			t.Fatalf("overlay is not a passive topmost window: style=%#x hit=%d", style, int32(hit))
+		}
+		if checkRegistration {
+			listeningForClick = watchMouse(hwnd)
+			if !listeningForClick || !mouseRegisteredFor(t, hwnd) {
+				t.Fatal("mouse registration failed")
+			}
+		}
+		// Movement, vertical/horizontal wheel and each button release.
+		for _, flags := range []uint16{0, 0x400, 0x800, 0x02, 0x08, 0x20, 0x80, 0x200} {
+			overlayMouseInput(flags)
+			if alive, _, _ := isWindow.Call(hwnd); alive == 0 || overlayWindow != hwnd || overlayGame != dummy {
+				t.Fatalf("non-click flags %#x dismissed the overlay", flags)
+			}
+		}
+		overlayMouseInput(down)
+		if alive, _, _ := isWindow.Call(hwnd); alive != 0 || overlayWindow != 0 || overlayGame != 0 {
+			t.Fatalf("button flags %#x left the overlay alive or its state uncleared", down)
+		}
+		if checkRegistration && (listeningForClick || mouseRegisteredFor(t, hwnd)) {
+			t.Fatal("mouse subscription survived overlay dismissal")
+		}
+	}
+}
+
+func mouseRegisteredFor(t *testing.T, hwnd uintptr) bool {
+	t.Helper()
+	var devices [16]struct {
+		page, usage uint16
+		flags       uint32
+		target      uintptr
+	}
+	count := uint32(len(devices))
+	n, _, err := user32.NewProc("GetRegisteredRawInputDevices").Call(
+		uintptr(unsafe.Pointer(&devices[0])), uintptr(unsafe.Pointer(&count)), unsafe.Sizeof(devices[0]))
+	if n > uintptr(len(devices)) {
+		t.Fatalf("enumerate raw input registrations: %v", err)
+	}
+	for _, device := range devices[:n] {
+		if device.page == 1 && device.usage == 2 && device.target == hwnd {
+			return true
+		}
+	}
+	return false
 }
 
 // Never overwrite existing clipboard contents, even on a CI worker.

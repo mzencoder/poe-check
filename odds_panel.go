@@ -1,0 +1,67 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+func chance(count, total float64) string {
+	switch p := count * 100 / total; {
+	case count == 0:
+		return "0%"
+	case count == total:
+		return "100%"
+	case p < .01:
+		return "<0,01%"
+	case p >= 99.995:
+		return ">99,99%"
+	default:
+		return strings.Replace(fmt.Sprintf("%.2f%%", p), ".", ",", 1)
+	}
+}
+
+func (o divineOdds) advice(d dpsRange, goal int) (string, int) {
+	switch {
+	case d.now >= d.target(goal):
+		return "Сохрани этот ролл", mint
+	case o.gain > 0 && o.better > o.worse:
+		return "Есть смысл крутить", mint
+	case o.gain <= 0 && o.worse >= o.better:
+		return "Лучше оставить", gold
+	default:
+		return "Решай по риску", gold
+	}
+}
+
+func (c *canvas) oddsPanel(o divineOdds, d dpsRange, goal int) {
+	c.box(24, 233, 396, 141, 10, raised)
+	if o.total == 0 {
+		c.text(24, 288, 396, 17, true, gold, center, "Шанс не рассчитан")
+		c.text(24, 317, 396, 14, false, light, center, "Слишком сложное сочетание модов")
+		return
+	}
+	success := o.reaches[goal]
+	c.text(39, 257, 256, 16, true, white, left, fmt.Sprintf("Ролл от %d%% за 1 Divine Orb", goal))
+	estimate := chance(success, o.total)
+	if !strings.HasPrefix(estimate, "<") && !strings.HasPrefix(estimate, ">") {
+		estimate = "≈ " + estimate
+	}
+	c.text(292, 257, 113, 22, true, gold, right, estimate)
+	tries := o.total / success
+	hint := "Оценка по диапазонам модов"
+	if tries < 1000000 {
+		avg := strings.Replace(fmt.Sprintf("%.1f", tries), ".", ",", 1)
+		hint = "В среднем " + avg + " сферы на такой ролл"
+	}
+	c.text(39, 281, 366, 14, false, muted, left, hint)
+	c.text(39, 309, 90, 15, false, light, left, "DPS выше")
+	c.text(129, 309, 78, 16, true, mint, right, chance(o.better, o.total))
+	c.box(221, 302, 1, 15, 0, rule)
+	c.text(236, 309, 90, 15, false, light, left, "DPS ниже")
+	c.text(326, 309, 79, 16, true, coral, right, chance(o.worse, o.total))
+	c.box(39, 329, 366, 1, 0, rule)
+	tip, color := o.advice(d, goal)
+	c.text(39, 351, 184, 16, true, color, left, tip)
+	delta := fmt.Sprintf("В среднем %+.2f DPS", o.gain/o.total/200)
+	c.text(223, 351, 182, 14, false, light, right, delta)
+}

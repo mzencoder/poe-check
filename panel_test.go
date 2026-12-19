@@ -10,7 +10,7 @@ import (
 func TestPanel(t *testing.T) {
 	old := screen
 	defer func() { screen = old }()
-	screen = panelState{goal: 95}
+	screen = panelState{goal: defaultGoal, threshold: defaultThreshold}
 	if hitTest(96, 488) != "demo" || hitTest(308, 488) != "paste" || hitTest(292, 402) != "" {
 		t.Fatal("bad start controls")
 	}
@@ -25,6 +25,29 @@ func TestPanel(t *testing.T) {
 		}
 	}
 	check("start", false, 1)
+	if hitTest(285, 25) != "settings" {
+		t.Fatal("missing settings")
+	}
+	act("settings")
+	check("settings", false, 1)
+	if hitTest(310, 483) != "save" || hitTest(220, 273) != "field" || hitTest(75, 270) != "lower" {
+		t.Fatal("missing threshold controls")
+	}
+	act("raise")
+	act("raise")
+	act("lower")
+	if screen.edit.text != "910" {
+		t.Error(screen.edit)
+	}
+	act("reset")
+	if screen.edit.text != "900" {
+		t.Error(screen.edit)
+	}
+	screen.edit.input('1')
+	act("cancel")
+	if screen.settings || screen.threshold != 900 {
+		t.Fatal("cancel applied change")
+	}
 	act("demo")
 	if !screen.demo || screen.result.reason != "" {
 		t.Error(screen)
@@ -50,7 +73,7 @@ func TestPanel(t *testing.T) {
 	if screen.goal != 50 {
 		t.Fatal(screen.goal)
 	}
-	screen.goal = 95
+	screen.goal = defaultGoal
 	onClipboard(sample(t, "magnitude-2216-en"))
 	check("magnitude", false, 1.25)
 	onClipboard(sample(t, "corrupted-spear-ru"))
@@ -93,6 +116,9 @@ func TestRollScale(t *testing.T) {
 		if d.label() != test.want || d.position(396) != test.position {
 			t.Errorf("%+v => %s, %d", test, d.label(), d.position(396))
 		}
+	}
+	if got := (dpsRange{10000, 17999, 20000}).label(); got != "Ролл 79.9%" {
+		t.Errorf("near miss labelled %s", got)
 	}
 	d := dpsRange{900, 910, 1000}
 	if d.target(0) != 900 || d.target(50) != 950 || d.target(95) != 995 || d.target(100) != 1000 {

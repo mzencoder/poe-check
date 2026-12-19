@@ -24,15 +24,21 @@ const (
 	muted       = 0xa2b1c2
 	gold        = 0xf5c679
 	mint        = 0x70e2c0
+	coral       = 0xff9d94
+	defaultGoal = 80
 )
 
 type panelState struct {
-	result report
-	demo   bool
-	goal   int
+	result    report
+	demo      bool
+	highDemo  bool
+	goal      int
+	threshold int
+	settings  bool
+	edit      thresholdEdit
 }
 
-var screen = panelState{goal: 95}
+var screen = panelState{goal: defaultGoal, threshold: defaultThreshold}
 
 func onClipboard(text string) {
 	screen.result = evaluate(text)
@@ -42,7 +48,8 @@ func onClipboard(text string) {
 func act(action string) {
 	switch action {
 	case "demo":
-		if screen.demo && !screen.result.celebrates() {
+		screen.highDemo = screen.demo && !screen.highDemo
+		if screen.highDemo {
 			screen.result = evaluate(highDPSItem)
 		} else {
 			screen.result = evaluate(demoItem)
@@ -52,6 +59,19 @@ func act(action string) {
 		screen.goal = max(50, screen.goal-1)
 	case "more":
 		screen.goal = min(100, screen.goal+1)
+	case "settings":
+		screen.settings = true
+		screen.edit = editThreshold(screen.threshold)
+	case "cancel":
+		screen.settings = false
+	case "field":
+		screen.edit.selected = true
+	case "reset":
+		screen.edit = editThreshold(defaultThreshold)
+	case "raise":
+		screen.edit.step(10)
+	case "lower":
+		screen.edit.step(-10)
 	}
 }
 
@@ -60,19 +80,28 @@ type control struct {
 	x, y, w, h int
 }
 
-var controls = []control{
+var windowControls = []control{
 	{"minimize", 350, 8, 38, 34}, {"close", 390, 8, 38, 34},
+}
+var controls = []control{
 	{"less", 278, 390, 36, 36}, {"more", 370, 390, 36, 36},
 	{"demo", 24, 462, 132, 42}, {"paste", 166, 462, 254, 42},
+	{"settings", 236, 10, 106, 30},
 }
 
 func hitTest(x, y int) string {
-	for _, b := range controls {
-		if x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h {
-			if (b.id == "less" || b.id == "more") && !screen.result.dpsAt20().variable() {
-				return ""
+	active := controls
+	if screen.settings {
+		active = settingsControls
+	}
+	for _, group := range [][]control{windowControls, active} {
+		for _, b := range group {
+			if x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h {
+				if (b.id == "less" || b.id == "more") && !screen.result.dpsAt20().variable() {
+					return ""
+				}
+				return b.id
 			}
-			return b.id
 		}
 	}
 	return ""
@@ -88,9 +117,12 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 	if overlay {
 		c.text(201, 25, 218, 13, true, muted, right, "PATH OF EXILE 2")
 	} else {
-		if screen.demo {
-			c.box(252, 12, 84, 26, 6, 0x382f24)
-			c.text(252, 25, 84, 12, true, gold, center, "ПРИМЕР")
+		if !screen.settings {
+			if screen.demo {
+				c.box(151, 12, 76, 26, 6, 0x382f24)
+				c.text(151, 25, 76, 12, true, gold, center, "ПРИМЕР")
+			}
+			c.button(controls[4], "Настройки", hover, 14)
 		}
 		if hover == "minimize" {
 			c.box(350, 8, 38, 34, 6, rule)
@@ -101,6 +133,10 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 		c.box(363, 25, 12, 2, 0, light)
 		c.poly(light, 402, 20, 404, 18, 416, 30, 414, 32)
 		c.poly(light, 414, 18, 416, 20, 404, 32, 402, 30)
+		if screen.settings {
+			c.settingsPage(hover)
+			return c.RGBA
+		}
 	}
 	r := screen.result
 	switch {
@@ -113,23 +149,14 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 	}
 	if overlay {
 		c.box(24, 457, 396, 1, 0, rule)
-		c.text(24, 485, 396, 14, false, muted, center, "Чтобы обновить расчёт, снова нажми Ctrl+C")
+		c.text(24, 485, 396, 14, false, muted, center, "Клик закроет окно     ·     Ctrl+C обновит расчёт")
 	} else {
-		color, cta := raised, gold
-		if hover == "demo" {
-			color = rule
-		}
-		if hover == "paste" {
-			cta = 0xffdb9c
-		}
-		c.box(24, 462, 132, 42, 8, color)
 		example := "Пример"
-		if screen.demo && !r.celebrates() {
-			example = "Пример 900+"
+		if screen.demo && !screen.highDemo {
+			example = "Пример 1955"
 		}
-		c.text(24, 483, 132, 15, true, light, center, example)
-		c.box(166, 462, 254, 42, 8, cta)
-		c.text(166, 483, 254, 15, true, bg, center, "Вставить    Ctrl+V")
+		c.button(controls[2], example, hover, 15)
+		c.button(controls[3], "Вставить    Ctrl+V", hover, 15)
 	}
 	return c.RGBA
 }
@@ -166,6 +193,10 @@ func (d dpsRange) label() string {
 		return "Без разброса"
 	}
 	p := d.position(1000)
+	// Never round a near miss up to the displayed whole-percent goal.
+	if p%10 == 0 && d.now < d.target(p/10) {
+		p--
+	}
 	if p%10 == 0 {
 		return fmt.Sprintf("Ролл %d%%", p/10)
 	}
@@ -173,7 +204,12 @@ func (d dpsRange) label() string {
 }
 
 func (c *canvas) results(r report, overlay bool, hover string) {
-	c.text(24, 78, 396, 21, true, gold, left, r.name)
+	if r.quality != 20 {
+		c.text(24, 78, 234, 21, true, gold, left, r.name)
+		c.text(258, 78, 162, 13, false, muted, right, fmt.Sprintf("При %d%% · %s DPS", r.quality, display(r.now.total())))
+	} else {
+		c.text(24, 78, 396, 21, true, gold, left, r.name)
+	}
 	info := []string{}
 	if r.base != "" {
 		info = append(info, r.base)
@@ -208,26 +244,13 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 	} else {
 		c.text(24, 210, 396, 15, false, muted, center, "Минимум и максимум совпадают")
 	}
-	c.box(24, 237, 396, 123, 10, raised)
-	col := func(y int, label, a, b, d string, color int, bold bool) {
-		c.text(37, y, 98, 14, bold, color, left, label)
-		c.text(136, y, 83, 14, bold, color, right, a)
-		c.text(223, y, 90, 14, bold, color, right, b)
-		c.text(317, y, 90, 14, bold, color, right, d)
-	}
-	col(255, "Параметр", "Мин.", "Сейчас", "Макс.", muted, false)
-	c.box(37, 270, 370, 1, 0, rule)
-	col(288, "Кач. 20%", display(lo), display(now), display(hi), gold, true)
-	if r.quality != 20 {
-		col(314, fmt.Sprintf("Факт · %d%%", r.quality), display(r.min.total()), display(r.now.total()), display(r.max.total()), white, false)
-	} else {
-		col(314, "Физ. DPS", display(r.min.dps(physical)), display(r.now.dps(physical)), display(r.max.dps(physical)), light, false)
-	}
-	col(340, "Атак / сек.", display(2*r.min.aps), display(2*r.now.aps), display(2*r.max.aps), light, false)
 	if !d.variable() {
-		c.text(24, 408, 396, 16, true, light, center, "Divine Orb не изменит DPS")
+		c.box(24, 237, 396, 132, 10, raised)
+		c.text(24, 285, 396, 18, true, white, center, "Divine Orb не изменит DPS")
+		c.text(24, 319, 396, 15, false, muted, center, "Все доступные роллы дают тот же урон.")
 		return
 	}
+	c.oddsPanel(r.odds, d, screen.goal)
 	target := d.target(screen.goal)
 	// Match the delta to the two displayed values, rounded to hundredths.
 	hint := "До цели " + display(max(0, (target+1)/2-(now+1)/2)*2) + " DPS"
@@ -245,7 +268,7 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 	if overlay {
 		c.text(268, 406, 150, 16, true, gold, right, fmt.Sprintf("Цель %d%%", screen.goal))
 	} else {
-		for _, b := range controls[2:4] {
+		for _, b := range controls[:2] {
 			bgColor := raised
 			if b.id == hover {
 				bgColor = rule

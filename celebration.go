@@ -23,10 +23,10 @@ var pigPNG []byte
 //go:embed assets/grunt.wav
 var gruntWAV []byte
 
-func (r report) celebrates() bool {
+func (r report) celebrates(threshold int) bool {
 	// Use exactly the same hundredths as the displayed number, including
 	// a possible half-cent rounding up to 900.00.
-	return r.reason == "" && (r.dpsAt20().now+1)/2 >= 90000
+	return threshold > 0 && r.reason == "" && (r.dpsAt20().now+1)/2 >= threshold*100
 }
 
 // All rendering is on the window thread. Keep only the current DPI's sprite.

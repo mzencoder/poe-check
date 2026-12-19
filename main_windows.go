@@ -32,6 +32,7 @@ const (
 	wmNCActivate      = 0x0086
 	wmInput           = 0x00FF
 	wmKeyDown         = 0x0100
+	wmChar            = 0x0102
 	wmTimer           = 0x0113
 	wmMouseMove       = 0x0200
 	wmLButtonDown     = 0x0201
@@ -97,31 +98,16 @@ func main() {
 		return
 	}
 
-	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
-	icon, _, _ := loadIcon.Call(instance, 1)
-	if icon == 0 {
-		icon, _, _ = loadIcon.Call(0, 32512) // IDI_APPLICATION
-	}
-	arrow, _, _ := loadCursor.Call(0, 32512)
-	class := struct {
-		size, style                        uint32
-		proc                               uintptr
-		classExtra, windowExtra            int32
-		instance, icon, cursor, background uintptr
-		menu, name                         *uint16
-		smallIcon                          uintptr
-	}{proc: syscall.NewCallback(windowProc), instance: instance, icon: icon, cursor: arrow, name: className, smallIcon: icon}
-	class.size = uint32(unsafe.Sizeof(class))
-	if ok, _, err := registerClass.Call(uintptr(unsafe.Pointer(&class))); ok == 0 {
+	screen.threshold = loadThreshold()
+	if err := registerPanelClass(); err != nil {
 		message(fmt.Sprint("Не удалось зарегистрировать окно. ", err))
 		return
 	}
+	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
 	mainWindow, _, _ = createWindow.Call(exAppWindow|exLayered, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(title)),
 		wsPopup|wsCaption|wsSysMenu|wsMinimizeBox, 0, 0, panelWidth, panelHeight, 0, 0, instance, 0)
-	overlayWindow, _, _ = createWindow.Call(exLayered|exNoActivate|exTransparent|exToolWindow|exTopmost,
-		uintptr(unsafe.Pointer(className)), 0, wsPopup, 0, 0, 1, 1, 0, 0, instance, 0)
-	if mainWindow == 0 || overlayWindow == 0 {
-		message("Не удалось создать окна приложения.")
+	if mainWindow == 0 {
+		message("Не удалось создать окно приложения.")
 		return
 	}
 	if err := placeMain(true); err != nil {
@@ -151,6 +137,38 @@ func main() {
 	}
 }
 
+func registerPanelClass() error {
+	className := wide(panelClass)
+	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
+	icon, _, _ := loadIcon.Call(instance, 1)
+	if icon == 0 {
+		icon, _, _ = loadIcon.Call(0, 32512) // IDI_APPLICATION
+	}
+	arrow, _, _ := loadCursor.Call(0, 32512)
+	class := struct {
+		size, style                        uint32
+		proc                               uintptr
+		classExtra, windowExtra            int32
+		instance, icon, cursor, background uintptr
+		menu, name                         *uint16
+		smallIcon                          uintptr
+	}{proc: syscall.NewCallback(windowProc), instance: instance, icon: icon, cursor: arrow, name: className, smallIcon: icon}
+	class.size = uint32(unsafe.Sizeof(class))
+	if ok, _, err := registerClass.Call(uintptr(unsafe.Pointer(&class))); ok == 0 {
+		return err
+	}
+	return nil
+}
+
+// A result gets a fresh HWND on every copy. Only the settings window and
+// keyboard listener outlive the check.
+func newOverlay() uintptr {
+	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
+	hwnd, _, _ := createWindow.Call(exLayered|exNoActivate|exTransparent|exToolWindow|exTopmost,
+		uintptr(unsafe.Pointer(wide(panelClass))), 0, wsPopup, 0, 0, 1, 1, 0, 0, instance, 0)
+	return hwnd
+}
+
 func placeMain(center bool) error {
 	area, scale := panelArea(mainWindow)
 	mainScale = scale
@@ -171,35 +189,48 @@ func redrawMain() {
 }
 
 func showOverlay(game uintptr) {
+	closeOverlay()
+	overlayWindow = newOverlay()
+	if overlayWindow == 0 {
+		return
+	}
 	area, scale := panelArea(game)
 	frame := render(scale, true, "")
 	pos := panelPosition(area, frame, false)
 	if err := drawLayer(overlayWindow, frame, &pos); err != nil || gameWindow() != game {
+		closeOverlay()
 		return
 	}
 	overlayGame = game
+	// A mouse subscription belongs only to this result. A timer also
+	// cleans up on Alt+Tab and is the fallback if registration fails.
+	listeningForClick = watchMouse(overlayWindow)
 	overlayUntil = time.Now().Add(10 * time.Second)
 	showWindow.Call(overlayWindow, 4) // SW_SHOWNOACTIVATE
 	if timer, _, _ := setTimer.Call(mainWindow, 1, 100, 0); timer == 0 {
-		hideOverlay()
+		closeOverlay()
 		return
 	}
 	startCelebration(overlayWindow)
 }
 
-func hideOverlay() {
+func closeOverlay() {
 	stopCelebration()
-	if overlayGame != 0 {
+	if hwnd := overlayWindow; hwnd != 0 {
+		overlayWindow, overlayGame = 0, 0
+		if listeningForClick {
+			watchMouse(0)
+			listeningForClick = false
+		}
 		killTimer.Call(mainWindow, 1)
-		showWindow.Call(overlayWindow, 0) // SW_HIDE
-		overlayGame = 0
+		destroyWindow.Call(hwnd)
 	}
 }
 
 func perform(action string) {
 	newResult := action == "demo" || action == "paste"
-	if newResult {
-		hideOverlay()
+	if newResult || action == "settings" {
+		closeOverlay()
 	}
 	switch action {
 	case "":
@@ -212,6 +243,16 @@ func perform(action string) {
 		return
 	case "paste":
 		onClipboard(readClipboard(0, 0))
+	case "save":
+		v, ok := screen.edit.value()
+		if !ok {
+			return
+		}
+		if err := saveThreshold(v); err != nil {
+			message(fmt.Sprint("Не удалось сохранить порог свинки. ", err))
+			return
+		}
+		screen.threshold, screen.settings = v, false
 	default:
 		act(action)
 	}
@@ -248,12 +289,24 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	if (hwnd == overlayWindow || hwnd == animation.hwnd) && msg == wmNCHitTest {
 		return ^uintptr(0) // HTTRANSPARENT
 	}
+	if hwnd == overlayWindow {
+		switch msg {
+		case wmInput:
+			flags := mouseButtons(lparam)
+			// Windows must finish its input cleanup before the HWND goes away.
+			result, _, _ := defWindowProc.Call(hwnd, uintptr(msg), wparam, lparam)
+			overlayMouseInput(flags)
+			return result
+		case 0x0010: // WM_CLOSE
+			closeOverlay()
+			return 0
+		}
+	}
 	if hwnd == mainWindow {
 		switch msg {
 		case wmDestroy:
-			hideOverlay()
+			closeOverlay()
 			removeClipboardListener.Call(hwnd)
-			destroyWindow.Call(overlayWindow)
 			postQuitMessage.Call(0)
 			return 0
 		case wmNCHitTest:
@@ -295,8 +348,30 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 		case wmCaptureChanged:
 			pressed = ""
 		case wmKeyDown:
+			if screen.settings {
+				switch wparam {
+				case 0x0D:
+					perform("save")
+				case 0x1B:
+					perform("cancel")
+				case 0x26:
+					perform("raise")
+				case 0x28:
+					perform("lower")
+				case 0x2E: // Delete
+					screen.edit.text = ""
+					redrawMain()
+				}
+				return 0
+			}
 			if wparam == 'V' && lparam&(1<<30) == 0 && keyHeld(0x11) {
 				perform("paste")
+				return 0
+			}
+		case wmChar:
+			if screen.settings {
+				screen.edit.input(rune(wparam))
+				redrawMain()
 				return 0
 			}
 		case wmInput, wmClipboardUpdate:
@@ -308,7 +383,7 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 				return 0
 			}
 			if wparam == 1 && overlayGame != 0 && (time.Now().After(overlayUntil) || gameWindow() != overlayGame) {
-				hideOverlay()
+				closeOverlay()
 			}
 		case wmDPIChanged, wmDisplayChange:
 			postMessage.Call(hwnd, wmReposition, 0, 0)

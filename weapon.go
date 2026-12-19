@@ -56,14 +56,15 @@ type modifier struct {
 }
 
 type weapon struct {
-	name, base string
-	quality    int
-	runes      bool
-	runePhys   int
-	seen       stats
-	mods       []modifier
-	magnitudes map[damageType]roll
-	reason     string
+	name, base     string
+	quality        int
+	runes          bool
+	runePhys       int
+	seen           stats
+	mods           []modifier
+	magnitudes     map[damageType]roll
+	magnitudeRolls []magnitudeRoll
+	reason         string
 }
 
 type report struct {
@@ -73,6 +74,7 @@ type report struct {
 	runePhys      int
 	now, min, max stats
 	at20          [3]stats
+	odds          divineOdds
 	reason        string
 }
 
@@ -108,23 +110,27 @@ type totals struct {
 
 // Each explicit value is scaled and truncated separately, including fixed
 // values on fractured mods. The fracture locks the raw value, not its effect.
+func (m modifier) multiplier(s scenario, magnitudes map[damageType]roll) int {
+	scale := 100 + m.scale
+	if m.explicit && !m.unscalable {
+		var bonus int
+		for kind, mag := range magnitudes {
+			if kind == m.kind || kind == elemental && m.kind >= fire && m.kind <= lightning {
+				bonus += mag[current]
+				scale += mag[s] - mag[current]
+			}
+		}
+		if bonus > m.scale {
+			return 0
+		}
+	}
+	return scale
+}
+
 func (w weapon) aggregate(s scenario) (totals, bool) {
 	var t totals
 	for _, m := range w.mods {
-		scale := 100 + m.scale
-		if m.explicit && !m.unscalable {
-			var bonus, delta int
-			for kind, mag := range w.magnitudes {
-				if kind == m.kind || kind == elemental && m.kind >= fire && m.kind <= lightning {
-					bonus += mag[current]
-					delta += mag[s] - mag[current]
-				}
-			}
-			if bonus > m.scale {
-				return t, false
-			}
-			scale += delta
-		}
+		scale := m.multiplier(s, w.magnitudes)
 		if scale < 1 || scale > 1000 {
 			return t, false
 		}
@@ -236,6 +242,9 @@ func evaluate(text string) report {
 		// Compare every weapon at exactly 20%. Rebuild from the unrounded
 		// base so quality never scales elemental damage or stacks twice.
 		r.at20 = [3]stats{b.apply(t, 20), b.apply(tmin, 20), b.apply(tmax, 20)}
+	}
+	if d := r.dpsAt20(); d.variable() {
+		r.odds = divineDistribution(w, b, d)
 	}
 	return r
 }

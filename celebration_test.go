@@ -11,13 +11,13 @@ import (
 func TestCelebration(t *testing.T) {
 	old := screen
 	defer func() { screen = old }()
-	screen = panelState{goal: 95}
+	screen = panelState{goal: defaultGoal, threshold: defaultThreshold}
 	act("demo")
-	if screen.result.celebrates() {
+	if screen.result.celebrates(defaultThreshold) {
 		t.Fatal("ordinary roll triggered effect")
 	}
 	act("demo")
-	if !screen.result.celebrates() || screen.result.dpsAt20().now != 391020 {
+	if !screen.result.celebrates(defaultThreshold) || screen.result.dpsAt20().now != 391020 {
 		t.Fatalf("expected 1955.10 DPS, got %+v", screen.result)
 	}
 	for _, tc := range []struct {
@@ -26,9 +26,17 @@ func TestCelebration(t *testing.T) {
 	}{{89998, false}, {90000, true}, {90001, true}} {
 		r := report{}
 		r.at20[current] = stats{aps: 2, damage: [kinds]pair{{0, tc.dps}}}
-		if r.celebrates() != tc.want {
+		if r.celebrates(defaultThreshold) != tc.want {
 			t.Errorf("wrong threshold for %d", tc.dps)
 		}
+	}
+	r := evaluate(demoItem)
+	if !r.celebrates(744) || r.celebrates(745) || !r.celebrates(700) {
+		t.Error("threshold should use the current 20% roll, not real quality or potential max")
+	}
+	r.reason = "invalid"
+	if r.celebrates(744) {
+		t.Error("invalid result triggered an effect")
 	}
 	if len(gruntWAV) < 44 || string(gruntWAV[:4]) != "RIFF" || string(gruntWAV[8:12]) != "WAVE" || len(gruntWAV) > 44100 {
 		t.Error("expected a short PCM grunt")
@@ -43,7 +51,7 @@ func TestCelebration(t *testing.T) {
 		recordExample(t)
 	}
 	act("demo")
-	if screen.result.celebrates() {
+	if screen.result.celebrates(defaultThreshold) {
 		t.Fatal("expected ordinary example again")
 	}
 }
