@@ -34,34 +34,34 @@ func (o divineOdds) advice(d dpsRange, goal int) (string, int) {
 }
 
 func (c *canvas) oddsPanel(o divineOdds, d dpsRange, goal int) {
-	c.box(24, 233, 396, 141, 10, raised)
+	c.box(24, 251, 396, 134, 10, raised)
 	if o.total == 0 {
-		c.text(24, 288, 396, 17, true, gold, center, "Шанс не рассчитан")
-		c.text(24, 317, 396, 14, false, light, center, "Слишком сложное сочетание модов")
+		c.text(24, 299, 396, 17, true, gold, center, "Шанс не рассчитан")
+		c.text(24, 328, 396, 14, false, light, center, "Слишком сложное сочетание модов")
 		return
 	}
 	success := o.reaches[goal]
-	c.text(39, 257, 256, 16, true, white, left, fmt.Sprintf("Ролл от %d%% за 1 Divine Orb", goal))
+	c.text(39, 273, 256, 16, true, white, left, fmt.Sprintf("Ролл от %d%% за 1 Divine Orb", goal))
 	estimate := chance(success, o.total)
 	if !strings.HasPrefix(estimate, "<") && !strings.HasPrefix(estimate, ">") {
 		estimate = "≈ " + estimate
 	}
-	c.text(292, 257, 113, 22, true, gold, right, estimate)
+	c.text(292, 273, 113, 22, true, gold, right, estimate)
 	tries := o.total / success
 	hint := "Оценка по диапазонам модов"
 	if tries < 1000000 {
 		avg := strings.Replace(fmt.Sprintf("%.1f", tries), ".", ",", 1)
 		hint = "В среднем " + avg + " сферы на такой ролл"
 	}
-	c.text(39, 281, 366, 14, false, muted, left, hint)
-	c.text(39, 309, 90, 15, false, light, left, "DPS выше")
-	c.text(129, 309, 78, 16, true, mint, right, chance(o.better, o.total))
-	c.box(221, 302, 1, 15, 0, rule)
-	c.text(236, 309, 90, 15, false, light, left, "DPS ниже")
-	c.text(326, 309, 79, 16, true, coral, right, chance(o.worse, o.total))
-	c.box(39, 329, 366, 1, 0, rule)
+	c.text(39, 296, 366, 14, false, muted, left, hint)
+	c.text(39, 323, 90, 15, false, light, left, "DPS выше")
+	c.text(129, 323, 78, 16, true, mint, right, chance(o.better, o.total))
+	c.box(221, 316, 1, 15, 0, rule)
+	c.text(236, 323, 90, 15, false, light, left, "DPS ниже")
+	c.text(326, 323, 79, 16, true, coral, right, chance(o.worse, o.total))
+	c.box(39, 342, 366, 1, 0, rule)
 	tip, color := o.advice(d, goal)
-	c.text(39, 351, 184, 16, true, color, left, tip)
+	c.text(39, 363, 184, 16, true, color, left, tip)
 	delta := fmt.Sprintf("В среднем %+.2f DPS", o.gain/o.total/200)
-	c.text(223, 351, 182, 14, false, light, right, delta)
+	c.text(223, 363, 182, 14, false, light, right, delta)
 }

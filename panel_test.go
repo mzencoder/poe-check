@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"image"
 	"image/png"
 	"os"
@@ -11,7 +12,7 @@ func TestPanel(t *testing.T) {
 	old := screen
 	defer func() { screen = old }()
 	screen = panelState{goal: defaultGoal, threshold: defaultThreshold}
-	if hitTest(96, 488) != "demo" || hitTest(308, 488) != "paste" || hitTest(292, 402) != "" {
+	if hitTest(96, 488) != "demo" || hitTest(308, 488) != "paste" || hitTest(296, 417) != "" {
 		t.Fatal("bad start controls")
 	}
 	check := func(name string, overlay bool, scale float64) {
@@ -58,7 +59,7 @@ func TestPanel(t *testing.T) {
 		t.Error(screen)
 	}
 	check("overlay", true, 1.5)
-	if hitTest(292, 402) != "less" || hitTest(390, 400) != "more" {
+	if hitTest(296, 417) != "less" || hitTest(388, 417) != "more" {
 		t.Fatal("missing controls")
 	}
 	for range 60 {
@@ -76,6 +77,8 @@ func TestPanel(t *testing.T) {
 	screen.goal = defaultGoal
 	onClipboard(sample(t, "magnitude-2216-en"))
 	check("magnitude", false, 1.25)
+	onClipboard(mixedChaos)
+	check("chaos", true, 1)
 	onClipboard(sample(t, "corrupted-spear-ru"))
 	check("blocked", false, 1)
 	onClipboard("not an item")
@@ -138,5 +141,55 @@ func TestHeadlineAt20(t *testing.T) {
 	d := r.dpsAt20()
 	if display(d.now) != "744.78" || display(r.now.total()) != "664.18" || d.label() != "Ролл 9.2%" || d.position(396) != 36 || display(d.target(50)) != "790.05" || d.target(95) != 167995 {
 		t.Errorf("tempest: %+v %s %d", d, d.label(), d.target(95))
+	}
+}
+
+const mixedChaos = `Rarity: Rare
+A
+B
+--------
+Physical Damage: 10-20
+Fire Damage: 5-7
+Cold Damage: 1-3
+Lightning Damage: 1-11
+Chaos Damage: 2-36
+Attacks per Second: 1.40
+--------
+{ Prefix Modifier }
+Adds 5(3-6) to 7(7-10) Fire Damage`
+
+func TestDamageBreakdown(t *testing.T) {
+	old := screen
+	defer func() { screen = old }()
+	for _, tc := range []struct {
+		item, phys, ele, chaosDPS, total string
+	}{
+		{demoItem, "485.93", "258.85", "0.00", "744.78"},
+		{sample(t, "elemental-bow-en"), "219.42", "163.53", "0.00", "382.95"},
+		{sample(t, "hybrid-bow-en"), "205.20", "30.60", "0.00", "235.80"},
+		{sample(t, "crossbow-ru"), "434.72", "100.32", "0.00", "535.04"},
+		{highDPSItem, "1955.10", "0.00", "0.00", "1955.10"},
+		{mixedChaos, "25.20", "19.60", "26.60", "71.40"},
+	} {
+		onClipboard(tc.item)
+		r := screen.result
+		s := r.at20[current]
+		if r.reason != "" || display(s.dps(physical)) != tc.phys || display(s.dps(elemental)) != tc.ele || display(s.dps(chaos)) != tc.chaosDPS || display(s.total()) != tc.total {
+			t.Fatalf("%s: wrong DPS breakdown %+v (%s)", r.name, s, r.reason)
+		}
+		// The panel and the in-game overlay must both show the current
+		// projection even when actual quality or the max roll differs.
+		expected := newCanvas(panelWidth, panelHeight, 1)
+		expected.box(0, 0, panelWidth, panelHeight, 0, bg)
+		expected.damageBreakdown(s, 178)
+		for _, overlay := range []bool{false, true} {
+			frame := render(1, overlay, "")
+			for y := 164; y <= 192; y++ {
+				a, b := frame.PixOffset(24, y), frame.PixOffset(420, y)
+				if !bytes.Equal(frame.Pix[a:b], expected.Pix[a:b]) {
+					t.Fatalf("%s: wrong damage row at y=%d, overlay=%v", r.name, y, overlay)
+				}
+			}
+		}
 	}
 }

@@ -84,7 +84,7 @@ var windowControls = []control{
 	{"minimize", 350, 8, 38, 34}, {"close", 390, 8, 38, 34},
 }
 var controls = []control{
-	{"less", 278, 390, 36, 36}, {"more", 370, 390, 36, 36},
+	{"less", 278, 399, 36, 36}, {"more", 370, 399, 36, 36},
 	{"demo", 24, 462, 132, 42}, {"paste", 166, 462, 254, 42},
 	{"settings", 236, 10, 106, 30},
 }
@@ -178,9 +178,10 @@ func (c *canvas) welcome() {
 }
 
 func (c *canvas) failure(r report) {
-	c.text(24, 111, 396, 21, true, gold, center, r.name)
+	c.text(24, 94, 396, 21, true, gold, center, r.name)
 	if r.now.aps != 0 {
-		c.text(24, 169, 396, 18, false, light, center, fmt.Sprintf("По предмету при %d%% · %s DPS", r.quality, display(r.now.total())))
+		c.text(24, 133, 396, 19, true, white, center, fmt.Sprintf("При качестве %d%% · %s DPS", r.quality, display(r.now.total())))
+		c.damageBreakdown(r.now, 174)
 	}
 	c.box(24, 214, 396, 144, 10, raised)
 	c.text(28, 248, 388, 17, true, gold, center, "Прогноз недоступен")
@@ -203,12 +204,35 @@ func (d dpsRange) label() string {
 	return fmt.Sprintf("Ролл %d.%d%%", p/10, p%10)
 }
 
+// Use the very same stats as the headline. Only the fallback screen
+// uses the actual tooltip quality because it cannot project to 20%.
+func (c *canvas) damageBreakdown(s stats, y int) {
+	const ice, violet = 0x8bcfff, 0xd4a5ff
+	if s.dps(chaos) > 0 {
+		for i, part := range []struct {
+			label string
+			kind  damageType
+			color int
+		}{{"Физ.", physical, light}, {"Стих.", elemental, ice}, {"Хаос", chaos, violet}} {
+			x := 24 + i*136
+			c.text(x, y, 42, 14, false, muted, left, part.label)
+			c.text(x+42, y, 82, 20, true, part.color, right, display(s.dps(part.kind)))
+		}
+		return
+	}
+	c.text(24, y, 80, 16, false, muted, left, "Физ. DPS")
+	c.text(104, y, 102, 24, true, light, right, display(s.dps(physical)))
+	c.box(221, y-10, 1, 20, 0, rule)
+	c.text(238, y, 80, 16, false, muted, left, "Стих. DPS")
+	c.text(318, y, 102, 24, true, ice, right, display(s.dps(elemental)))
+}
+
 func (c *canvas) results(r report, overlay bool, hover string) {
 	if r.quality != 20 {
-		c.text(24, 78, 234, 21, true, gold, left, r.name)
-		c.text(258, 78, 162, 13, false, muted, right, fmt.Sprintf("При %d%% · %s DPS", r.quality, display(r.now.total())))
+		c.text(24, 74, 234, 21, true, gold, left, r.name)
+		c.text(258, 74, 162, 13, false, muted, right, fmt.Sprintf("При %d%% · %s DPS", r.quality, display(r.now.total())))
 	} else {
-		c.text(24, 78, 396, 21, true, gold, left, r.name)
+		c.text(24, 74, 396, 21, true, gold, left, r.name)
 	}
 	info := []string{}
 	if r.base != "" {
@@ -222,32 +246,33 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 		bonus = fmt.Sprintf("Руны +%d%% физ. урона", r.runePhys)
 	}
 	info = append(info, bonus)
-	c.text(24, 102, 396, 14, false, muted, left, strings.Join(info, "   ·   "))
+	c.text(24, 97, 396, 14, false, muted, left, strings.Join(info, "   ·   "))
 	d := r.dpsAt20()
 	now, lo, hi := d.now, d.lo, d.hi
-	c.text(22, 146, 238, 37, true, white, left, display(now)+" DPS")
-	c.text(260, 134, 160, 20, true, mint, right, d.label())
-	c.text(260, 158, 160, 14, false, gold, right, "При качестве 20%")
-	c.box(24, 184, 396, 6, 3, rule)
+	c.text(22, 136, 238, 37, true, white, left, display(now)+" DPS")
+	c.text(260, 125, 160, 20, true, mint, right, d.label())
+	c.text(260, 148, 160, 14, false, gold, right, "При качестве 20%")
+	c.damageBreakdown(r.at20[current], 178)
+	c.box(24, 204, 396, 6, 3, rule)
 	if d.variable() {
 		dx := d.position(396)
 		if dx > 5 {
-			c.box(24, 184, dx, 6, 3, mint)
+			c.box(24, 204, dx, 6, 3, mint)
 		}
-		c.box(221, 181, 2, 12, 0, muted)
-		c.box(23+roundRatio(396*screen.goal, 100), 180, 2, 14, 0, gold)
-		c.box(17+dx, 180, 14, 14, 7, bg)
-		c.box(19+dx, 182, 10, 10, 5, mint)
-		c.text(24, 210, 135, 15, true, light, left, "0% · "+display(lo))
-		c.text(159, 210, 126, 14, false, muted, center, "50% · "+display(d.target(50)))
-		c.text(285, 210, 135, 15, true, gold, right, "100% · "+display(hi))
+		c.box(221, 201, 2, 12, 0, muted)
+		c.box(23+roundRatio(396*screen.goal, 100), 200, 2, 14, 0, gold)
+		c.box(17+dx, 200, 14, 14, 7, bg)
+		c.box(19+dx, 202, 10, 10, 5, mint)
+		c.text(24, 229, 135, 15, true, light, left, "0% · "+display(lo))
+		c.text(159, 229, 126, 14, false, muted, center, "50% · "+display(d.target(50)))
+		c.text(285, 229, 135, 15, true, gold, right, "100% · "+display(hi))
 	} else {
-		c.text(24, 210, 396, 15, false, muted, center, "Минимум и максимум совпадают")
+		c.text(24, 229, 396, 15, false, muted, center, "Минимум и максимум совпадают")
 	}
 	if !d.variable() {
-		c.box(24, 237, 396, 132, 10, raised)
-		c.text(24, 285, 396, 18, true, white, center, "Divine Orb не изменит DPS")
-		c.text(24, 319, 396, 15, false, muted, center, "Все доступные роллы дают тот же урон.")
+		c.box(24, 251, 396, 132, 10, raised)
+		c.text(24, 299, 396, 18, true, white, center, "Divine Orb не изменит DPS")
+		c.text(24, 333, 396, 15, false, muted, center, "Все доступные роллы дают тот же урон.")
 		return
 	}
 	c.oddsPanel(r.odds, d, screen.goal)
@@ -263,10 +288,10 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 		hint = "Максимальный ролл DPS"
 		hue = mint
 	}
-	c.text(26, 393, 242, 16, true, white, left, "Цель "+display(target)+" DPS")
-	c.text(26, 419, 242, 14, false, hue, left, hint)
+	c.text(26, 405, 242, 16, true, white, left, "Цель "+display(target)+" DPS")
+	c.text(26, 429, 242, 14, false, hue, left, hint)
 	if overlay {
-		c.text(268, 406, 150, 16, true, gold, right, fmt.Sprintf("Цель %d%%", screen.goal))
+		c.text(268, 417, 150, 16, true, gold, right, fmt.Sprintf("Цель %d%%", screen.goal))
 	} else {
 		for _, b := range controls[:2] {
 			bgColor := raised
@@ -279,6 +304,6 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 				c.box(b.x+17, b.y+12, 2, 12, 0, light)
 			}
 		}
-		c.text(314, 408, 56, 16, true, white, center, fmt.Sprintf("%d%%", screen.goal))
+		c.text(314, 417, 56, 16, true, white, center, fmt.Sprintf("%d%%", screen.goal))
 	}
 }
