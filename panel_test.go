@@ -76,3 +76,41 @@ func savePNG(t *testing.T, name string, img image.Image) {
 		t.Fatal(err)
 	}
 }
+
+func TestRollScale(t *testing.T) {
+	for _, test := range []struct {
+		now      int
+		want     string
+		position int
+	}{
+		{900, "Ролл 0%", 0},
+		{910, "Ролл 10%", 40},
+		{950, "Ролл 50%", 198},
+		{995, "Ролл 95%", 376},
+		{1000, "Ролл 100%", 396},
+	} {
+		d := dpsRange{900, test.now, 1000}
+		if d.label() != test.want || d.position(396) != test.position {
+			t.Errorf("%+v => %s, %d", test, d.label(), d.position(396))
+		}
+	}
+	d := dpsRange{900, 910, 1000}
+	if d.target(0) != 900 || d.target(50) != 950 || d.target(95) != 995 || d.target(100) != 1000 {
+		t.Fatal("goals must be relative to roll range")
+	}
+	fixed := dpsRange{900, 900, 900}
+	if fixed.variable() || fixed.label() != "Без разброса" {
+		t.Fatal("fixed weapon must not have a roll percentage")
+	}
+	if (dpsRange{1000, 9999, 10000}).label() == "Ролл 100%" {
+		t.Fatal("rounding implied a perfect roll")
+	}
+}
+
+func TestHeadlineAt20(t *testing.T) {
+	r := evaluate(demoItem)
+	d := r.dpsAt20()
+	if display(d.now) != "744.78" || display(r.now.total()) != "664.18" || d.label() != "Ролл 9.2%" || d.position(396) != 36 || display(d.target(50)) != "790.05" || d.target(95) != 167995 {
+		t.Errorf("tempest: %+v %s %d", d, d.label(), d.target(95))
+	}
+}

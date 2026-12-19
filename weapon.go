@@ -76,8 +76,29 @@ type report struct {
 	reason        string
 }
 
-func (r report) target(percent int) int {
-	return (r.max.total()*percent + 99) / 100
+type dpsRange struct{ lo, now, hi int }
+
+func (r report) dpsAt20() dpsRange {
+	return dpsRange{r.at20[minimum].total(), r.at20[current].total(), r.at20[maximum].total()}
+}
+
+func (d dpsRange) variable() bool { return d.hi > d.lo }
+
+// The bar and the roll percentage use the same linear scale. Reserve
+// the two endpoints for exact minimum and maximum rolls.
+func (d dpsRange) position(width int) int {
+	if !d.variable() || d.now <= d.lo {
+		return 0
+	}
+	if d.now >= d.hi {
+		return width
+	}
+	return min(width-1, max(1, roundRatio((d.now-d.lo)*width, d.hi-d.lo)))
+}
+
+func (d dpsRange) target(percent int) int {
+	// Round up to the first DPS unit that actually reaches the threshold.
+	return d.lo + ((d.hi-d.lo)*percent+99)/100
 }
 
 type totals struct {
@@ -209,9 +230,11 @@ func evaluate(text string) report {
 	if r.min.total() > r.now.total() || r.max.total() < r.now.total() {
 		r.min, r.max = stats{}, stats{}
 		r.reason = "Значения вне границ тира."
-	} else if w.quality < 20 {
-		// Rebuild from unrounded base stats. Multiplying the damage in the
-		// copied tooltip would round twice and scale elemental damage too.
+	} else if w.quality == 20 {
+		r.at20 = [3]stats{r.now, r.min, r.max}
+	} else {
+		// Compare every weapon at exactly 20%. Rebuild from the unrounded
+		// base so quality never scales elemental damage or stacks twice.
 		r.at20 = [3]stats{b.apply(t, 20), b.apply(tmin, 20), b.apply(tmax, 20)}
 	}
 	return r

@@ -161,8 +161,8 @@ func TestQualityAndSockets(t *testing.T) {
 		{"", "198-325", "36% increased Physical Damage (rune)", 36, 132835, 130900, 149604, 148955, 146916, 169104},
 		{"", "156-257", "", 0, 115785, 114268, 129948, 128650, 126742, 145704},
 		{"Quality: +10% (augmented)\n", "195-320", "18% increased Physical Damage (rune)", 18, 131595, 129668, 148668, 138880, 136752, 157404},
-		{"Quality: +20% (augmented)\n", "237-390", "18% increased Physical Damage (rune)\n18% increased Physical Damage (rune)", 36, 148955, 146916, 169104, 0, 0, 0},
-		{"Quality: +25% (augmented)\n", "247-406", "36% increased Physical Damage (rune)", 36, 152985, 150920, 173940, 0, 0, 0},
+		{"Quality: +20% (augmented)\n", "237-390", "18% increased Physical Damage (rune)\n18% increased Physical Damage (rune)", 36, 148955, 146916, 169104, 148955, 146916, 169104},
+		{"Quality: +25% (augmented)\n", "247-406", "36% increased Physical Damage (rune)", 36, 152985, 150920, 173940, 148955, 146916, 169104},
 	} {
 		text := strings.Replace(raw, "Physical Damage: 198-325", test.quality+"Physical Damage: "+test.header, 1)
 		text = strings.Replace(text, "36% increased Physical Damage (rune)", test.runeText, 1)

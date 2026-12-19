@@ -62,7 +62,7 @@ var controls = []control{
 func hitTest(x, y int) string {
 	for _, b := range controls {
 		if x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h {
-			if (b.id == "less" || b.id == "more") && (screen.result.reason != "" || screen.result.now.aps == 0) {
+			if (b.id == "less" || b.id == "more") && !screen.result.dpsAt20().variable() {
 				return ""
 			}
 			return b.id
@@ -142,12 +142,23 @@ func (c *canvas) welcome() {
 func (c *canvas) failure(r report) {
 	c.text(24, 111, 396, 21, true, gold, center, r.name)
 	if r.now.aps != 0 {
-		c.text(24, 169, 396, 38, true, white, center, display(r.now.total())+" DPS")
+		c.text(24, 169, 396, 18, false, light, center, fmt.Sprintf("По предмету при %d%% · %s DPS", r.quality, display(r.now.total())))
 	}
 	c.box(24, 214, 396, 144, 10, raised)
 	c.text(28, 248, 388, 17, true, gold, center, "Прогноз недоступен")
 	c.wrap(287, r.reason)
 	c.text(20, 402, 404, 14, false, muted, center, "Поддерживаются описания оружия из PoE 2.")
+}
+
+func (d dpsRange) label() string {
+	if !d.variable() {
+		return "Без разброса"
+	}
+	p := d.position(1000)
+	if p%10 == 0 {
+		return fmt.Sprintf("Ролл %d%%", p/10)
+	}
+	return fmt.Sprintf("Ролл %d.%d%%", p/10, p%10)
 }
 
 func (c *canvas) results(r report, overlay bool, hover string) {
@@ -165,22 +176,27 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 	}
 	info = append(info, bonus)
 	c.text(24, 102, 396, 14, false, muted, left, strings.Join(info, "   ·   "))
-	now, lo, hi := r.now.total(), r.min.total(), r.max.total()
+	d := r.dpsAt20()
+	now, lo, hi := d.now, d.lo, d.hi
 	c.text(22, 146, 238, 37, true, white, left, display(now)+" DPS")
-	c.text(260, 135, 160, 17, true, mint, right, fmt.Sprintf("%.1f%% от макс.", 100*float64(now)/float64(hi)))
-	c.text(260, 158, 160, 14, false, muted, right, fmt.Sprintf("Качество %d%%", r.quality))
+	c.text(260, 134, 160, 20, true, mint, right, d.label())
+	c.text(260, 158, 160, 14, false, gold, right, "При качестве 20%")
 	c.box(24, 184, 396, 6, 3, rule)
-	dx := 396
-	if hi > lo {
-		dx = roundRatio((now-lo)*396, hi-lo)
+	if d.variable() {
+		dx := d.position(396)
+		if dx > 5 {
+			c.box(24, 184, dx, 6, 3, mint)
+		}
+		c.box(221, 181, 2, 12, 0, muted)
+		c.box(23+roundRatio(396*screen.goal, 100), 180, 2, 14, 0, gold)
+		c.box(17+dx, 180, 14, 14, 7, bg)
+		c.box(19+dx, 182, 10, 10, 5, mint)
+		c.text(24, 210, 135, 15, true, light, left, "0% · "+display(lo))
+		c.text(159, 210, 126, 14, false, muted, center, "50% · "+display(d.target(50)))
+		c.text(285, 210, 135, 15, true, gold, right, "100% · "+display(hi))
+	} else {
+		c.text(24, 210, 396, 15, false, muted, center, "Минимум и максимум совпадают")
 	}
-	if dx > 5 {
-		c.box(24, 184, dx, 6, 3, mint)
-	}
-	c.box(17+dx, 180, 14, 14, 7, bg)
-	c.box(19+dx, 182, 10, 10, 5, mint)
-	c.text(24, 210, 197, 15, true, light, left, "Мин.  "+display(lo))
-	c.text(224, 210, 196, 15, true, gold, right, "Макс.  "+display(hi))
 	c.box(24, 237, 396, 123, 10, raised)
 	col := func(y int, label, a, b, d string, color int, bold bool) {
 		c.text(37, y, 98, 14, bold, color, left, label)
@@ -190,14 +206,18 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 	}
 	col(255, "Параметр", "Мин.", "Сейчас", "Макс.", muted, false)
 	c.box(37, 270, 370, 1, 0, rule)
-	col(288, fmt.Sprintf("Кач. %d%%", r.quality), display(lo), display(now), display(hi), white, true)
-	if r.quality < 20 {
-		col(314, "При 20% кач.", display(r.at20[minimum].total()), display(r.at20[current].total()), display(r.at20[maximum].total()), gold, true)
+	col(288, "Кач. 20%", display(lo), display(now), display(hi), gold, true)
+	if r.quality != 20 {
+		col(314, fmt.Sprintf("Факт · %d%%", r.quality), display(r.min.total()), display(r.now.total()), display(r.max.total()), white, false)
 	} else {
 		col(314, "Физ. DPS", display(r.min.dps(physical)), display(r.now.dps(physical)), display(r.max.dps(physical)), light, false)
 	}
 	col(340, "Атак / сек.", display(2*r.min.aps), display(2*r.now.aps), display(2*r.max.aps), light, false)
-	target := r.target(screen.goal)
+	if !d.variable() {
+		c.text(24, 408, 396, 16, true, light, center, "Divine Orb не изменит DPS")
+		return
+	}
+	target := d.target(screen.goal)
 	// Match the delta to the two displayed values, rounded to hundredths.
 	hint := "До цели " + display(max(0, (target+1)/2-(now+1)/2)*2) + " DPS"
 	hue := light
@@ -209,14 +229,10 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 		hint = "Максимальный ролл DPS"
 		hue = mint
 	}
-	if lo == hi {
-		hint = "DPS не изменится"
-		hue = muted
-	}
 	c.text(26, 393, 242, 16, true, white, left, "Цель "+display(target)+" DPS")
 	c.text(26, 419, 242, 14, false, hue, left, hint)
 	if overlay {
-		c.text(268, 406, 150, 15, true, muted, right, fmt.Sprintf("%d%% от макс.", screen.goal))
+		c.text(268, 406, 150, 16, true, gold, right, fmt.Sprintf("Цель %d%%", screen.goal))
 	} else {
 		for _, b := range controls[2:4] {
 			bgColor := raised
