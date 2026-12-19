@@ -27,9 +27,20 @@ jobs:
         env:
           POECHECK_UI_TEST: '1'
         run: go test -count=1 -v -timeout 60s ./...
-      - uses: actions/upload-artifact@v4
+      - name: Build single-file Windows installer
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            $compiler = (Get-Command iscc.exe -ErrorAction Stop).Source
+          }
+          & $compiler installer\DivineDPS.iss
+      - name: Install, check shortcuts and automatic launch, then uninstall
+        shell: pwsh
+        run: ./installer/test-install.ps1
+      - uses: actions/upload-artifact@v6
         with:
           name: DivineDPS-win-x64
-          path: dist/DivineDPS.exe
+          path: dist/DivineDPS-Setup.exe
           if-no-files-found: error
           retention-days: 7

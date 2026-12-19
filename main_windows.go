@@ -10,6 +10,7 @@ import (
 
 const (
 	appTitle      = "Divine DPS"
+	panelClass    = "DivineDPS.Panel"
 	wsPopup       = 0x80000000
 	wsCaption     = 0x00C00000
 	wsSysMenu     = 0x00080000
@@ -89,7 +90,7 @@ func message(s string) {
 func main() {
 	runtime.LockOSThread()
 	enableDPI()
-	className, title := wide("DivineDPS.Panel"), wide(appTitle)
+	className, title := wide(panelClass), wide(appTitle)
 	if existing, _, _ := findWindow.Call(uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(title))); existing != 0 {
 		showWindow.Call(existing, 9) // SW_RESTORE
 		setForegroundWindow.Call(existing)
@@ -181,10 +182,13 @@ func showOverlay(game uintptr) {
 	showWindow.Call(overlayWindow, 4) // SW_SHOWNOACTIVATE
 	if timer, _, _ := setTimer.Call(mainWindow, 1, 100, 0); timer == 0 {
 		hideOverlay()
+		return
 	}
+	startCelebration(overlayWindow)
 }
 
 func hideOverlay() {
+	stopCelebration()
 	if overlayGame != 0 {
 		killTimer.Call(mainWindow, 1)
 		showWindow.Call(overlayWindow, 0) // SW_HIDE
@@ -193,6 +197,10 @@ func hideOverlay() {
 }
 
 func perform(action string) {
+	newResult := action == "demo" || action == "paste"
+	if newResult {
+		hideOverlay()
+	}
 	switch action {
 	case "":
 		return
@@ -208,6 +216,9 @@ func perform(action string) {
 		act(action)
 	}
 	redrawMain()
+	if newResult {
+		startCelebration(mainWindow)
+	}
 }
 
 func mousePoint(param uintptr, screen bool) (int, int) {
@@ -234,7 +245,7 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	case wmNCActivate:
 		return 1
 	}
-	if hwnd == overlayWindow && msg == wmNCHitTest {
+	if (hwnd == overlayWindow || hwnd == animation.hwnd) && msg == wmNCHitTest {
 		return ^uintptr(0) // HTTRANSPARENT
 	}
 	if hwnd == mainWindow {
@@ -292,6 +303,10 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 			listener.event(msg, lparam)
 			// WM_INPUT must also reach DefWindowProc for cleanup.
 		case wmTimer:
+			if wparam == celebrationTimer {
+				paintCelebration()
+				return 0
+			}
 			if wparam == 1 && overlayGame != 0 && (time.Now().After(overlayUntil) || gameWindow() != overlayGame) {
 				hideOverlay()
 			}
@@ -307,6 +322,7 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 			// UpdateLayeredWindow itself can send WM_SIZE. Only refresh
 			// after restoring, never from inside an ongoing surface update.
 			if wparam == 1 { // SIZE_MINIMIZED
+				stopCelebration()
 				hovered = ""
 				wasMinimized = true
 			} else if wasMinimized {

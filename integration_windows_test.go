@@ -31,7 +31,7 @@ func TestWindowsUI(t *testing.T) {
 	go func() { done <- cmd.Wait() }()
 
 	findChild := func(title string) uintptr {
-		class := wide("DivineDPS.Panel")
+		class := wide(panelClass)
 		hwnd, _, _ := findWindow.Call(uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(wide(title))))
 		var pid uint32
 		getWindowPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
@@ -94,6 +94,41 @@ func TestWindowsUI(t *testing.T) {
 		send(panel, wmLButtonUp, 0, point)
 	}
 	click("demo", 96, 488)
+	if findChild(celebrationTitle) != 0 {
+		t.Fatal("unexpected celebration for the ordinary example")
+	}
+	click("demo", 96, 488)
+	effect := findChild(celebrationTitle)
+	if shown, _, _ := visible.Call(effect); effect == 0 || shown == 0 {
+		t.Fatal("celebration didn't appear for the high DPS example")
+	}
+	if int32(send(effect, wmNCHitTest, 0, 0)) != -1 {
+		t.Fatal("celebration intercepts mouse input")
+	}
+	var effectBounds winRect
+	work, _ := panelArea(panel)
+	if ok, _, _ := getWindowRect.Call(effect, uintptr(unsafe.Pointer(&effectBounds))); ok == 0 ||
+		effectBounds.top < work.top || effectBounds.bottom <= effectBounds.top ||
+		effectBounds.bottom > bounds.top+(bounds.bottom-bounds.top)*100/panelHeight ||
+		effectBounds.left+effectBounds.right < bounds.left+bounds.right-1 ||
+		effectBounds.left+effectBounds.right > bounds.left+bounds.right+1 {
+		t.Fatalf("misplaced celebration %+v for panel %+v", effectBounds, bounds)
+	}
+	click("demo", 96, 488)
+	if findChild(celebrationTitle) != 0 {
+		t.Fatal("celebration survived the next result")
+	}
+	click("demo", 96, 488)
+	if findChild(celebrationTitle) == 0 {
+		t.Fatal("celebration did not restart")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for findChild(celebrationTitle) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("celebration did not finish")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 
 	// Smoke-test the native clipboard and the exact layered rendering path on
 	// a hidden surrogate. CI workers need not have an interactive input desktop.

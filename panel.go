@@ -10,6 +10,9 @@ import (
 //go:embed testdata/tempest-thirst.txt
 var demoItem string
 
+//go:embed testdata/magnitude-2216-en.txt
+var highDPSItem string
+
 const (
 	panelWidth  = 444
 	panelHeight = 524
@@ -39,7 +42,11 @@ func onClipboard(text string) {
 func act(action string) {
 	switch action {
 	case "demo":
-		screen.result = evaluate(demoItem)
+		if screen.demo && !screen.result.celebrates() {
+			screen.result = evaluate(highDPSItem)
+		} else {
+			screen.result = evaluate(demoItem)
+		}
 		screen.demo = true
 	case "less":
 		screen.goal = max(50, screen.goal-1)
@@ -116,7 +123,11 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 			cta = 0xffdb9c
 		}
 		c.box(24, 462, 132, 42, 8, color)
-		c.text(24, 483, 132, 15, true, light, center, "Пример")
+		example := "Пример"
+		if screen.demo && !r.celebrates() {
+			example = "Пример 900+"
+		}
+		c.text(24, 483, 132, 15, true, light, center, example)
 		c.box(166, 462, 254, 42, 8, cta)
 		c.text(166, 483, 254, 15, true, bg, center, "Вставить    Ctrl+V")
 	}
