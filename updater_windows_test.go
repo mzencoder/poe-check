@@ -78,7 +78,7 @@ func TestInstallClickRequestsRestart(t *testing.T) {
 	updater.dir = t.TempDir()
 	updater.pending = &release.Update{}
 	updater.restart = ""
-	perform(hitTest(350, 196))
+	perform(hitTest(95, 404))
 	if updater.restart != "open" {
 		t.Fatal("install did not request a visible restart")
 	}

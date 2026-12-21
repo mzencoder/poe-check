@@ -1,5 +1,5 @@
 #define AppName "Divine DPS"
-#define AppVersion "1.6.1"
+#define AppVersion "1.6.2"
 #define AppExe "DivineDPS.exe"
 
 [Setup]
@@ -18,7 +18,7 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=yes
 DisableFinishedPage=yes
-ShowLanguageDialog=no
+ShowLanguageDialog=auto
 WizardStyle=modern
 UninstallDisplayIcon={app}\{#AppExe}
 OutputDir=..\dist
@@ -30,6 +30,7 @@ CloseApplications=yes
 RestartApplications=no
 
 [Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Files]
@@ -37,13 +38,13 @@ Source: "..\dist\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; IconIndex: 0
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; IconIndex: 0
 
 [Run]
-Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait; Check: ShouldLaunchApp
+Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; IconIndex: 0; Flags: nowait; Check: ShouldLaunchApp
 
-Filename: "{app}\{#AppExe}"; Parameters: "--tray"; WorkingDir: "{app}"; Flags: nowait; Check: RestartInTray
+Filename: "{app}\{#AppExe}"; Parameters: "--tray"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; IconIndex: 0; Flags: nowait; Check: RestartInTray
 
 [Code]
 function RestartInTray: Boolean;

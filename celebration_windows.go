@@ -11,11 +11,12 @@ var playSound = systemDLL("winmm.dll").NewProc("PlaySoundW")
 func playGrunt() {
 	// The embedded WAV stays alive for the lifetime of the app. A synchronous
 	// call off the window thread avoids passing a Go pointer beyond the call.
+	clip := soundClips[screen.Sound]
 	go func() {
 		if playSound.Find() == nil {
 			const sndMemory, sndNoDefault = 4, 2
-			playSound.Call(uintptr(unsafe.Pointer(&gruntWAV[0])), 0, sndMemory|sndNoDefault)
-			runtime.KeepAlive(gruntWAV)
+			playSound.Call(uintptr(unsafe.Pointer(&clip[0])), 0, sndMemory|sndNoDefault)
+			runtime.KeepAlive(clip)
 		}
 	}()
 }
@@ -94,6 +95,9 @@ func paintCelebration() {
 	}
 	work, _ := panelArea(animation.owner)
 	scale := celebrationScale(panel, work)
+	if animation.owner == mainWindow {
+		scale = min(scale, mainScale)
+	}
 	if scale < 0.1 {
 		stopCelebration()
 		return

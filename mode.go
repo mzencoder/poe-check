@@ -18,7 +18,7 @@ func (p panelState) label(phys, ele string) string {
 	}
 	return phys
 }
-func (p panelState) dpsLabel() string { return p.label("физ. DPS", "стих. DPS") }
+func (p panelState) dpsLabel() string { return p.label(tr("физ. DPS"), tr("стих. DPS")) }
 func (p panelState) selectedOdds(r report) divineOdds {
 	if p.ele {
 		return r.eleOdds
@@ -26,15 +26,31 @@ func (p panelState) selectedOdds(r report) divineOdds {
 	return r.odds
 }
 
-func loadMode() bool {
+func loadMode() bool     { return loadPreference("damage-mode.txt", "elemental") }
+func loadCheckKey() bool { return loadPreference("check-key.txt", "ctrl-alt-c") }
+func saveCheckKey(alt bool) error {
+	v := "ctrl-c"
+	if alt {
+		v = "ctrl-alt-c"
+	}
+	return savePreference("check-key.txt", v)
+}
+func loadPreference(name, want string) bool {
 	path, err := thresholdPath()
 	if err != nil {
 		return false
 	}
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "damage-mode.txt"))
-	return err == nil && strings.TrimSpace(string(data)) == "elemental"
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(path), name))
+	return err == nil && strings.TrimSpace(string(data)) == want
 }
 func saveMode(ele bool) error {
+	v := "physical"
+	if ele {
+		v = "elemental"
+	}
+	return savePreference("damage-mode.txt", v)
+}
+func savePreference(name, v string) error {
 	path, err := thresholdPath()
 	if err != nil {
 		return err
@@ -43,11 +59,7 @@ func saveMode(ele bool) error {
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	v := "physical"
-	if ele {
-		v = "elemental"
-	}
-	return os.WriteFile(filepath.Join(dir, "damage-mode.txt"), []byte(v), 0600)
+	return os.WriteFile(filepath.Join(dir, name), []byte(v), 0600)
 }
 
 func (c *canvas) modeSwitch(hover string) {

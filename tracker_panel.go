@@ -128,8 +128,8 @@ func (t *tracker) buttons() []trackerButton {
 		}
 		add("record", title, 272, 61, 148, 34, !t.enabled)
 		ls, active, done, _ := t.list()
-		add("work", fmt.Sprintf("В работе · %d", active), 24, 127, 190, 34, !t.archive)
-		add("done", fmt.Sprintf("Готово · %d", done), 222, 127, 198, 34, t.archive)
+		add("work", fmt.Sprintf(tr("В работе · %d"), active), 24, 127, 190, 34, !t.archive)
+		add("done", fmt.Sprintf(tr("Готово · %d"), done), 222, 127, 198, 34, t.archive)
 		for j := 0; j < trackerRows && trackerRows*t.offset+j < len(ls); j++ {
 			id := strconv.FormatInt(ls[trackerRows*t.offset+j].ID, 10)
 			y := 192 + j*41
@@ -142,7 +142,7 @@ func (t *tracker) buttons() []trackerButton {
 		} else {
 			add("marks", "Оружие и стопки", 120, 462, 166, 42, false)
 		}
-		add("new", "+ База", 296, 462, 124, 42, false)
+		add("new", tr("+ База"), 296, 462, 124, 42, false)
 	case "choose":
 		if t.choice != nil {
 			for j := 0; j < trackerRows && j+trackerRows*t.offset < len(t.choice.candidates); j++ {
@@ -155,7 +155,7 @@ func (t *tracker) buttons() []trackerButton {
 	case "marks":
 		add("return", "К списку", 24, 462, 174, 42, false)
 		add("auto", "По клику", 162, 105, 122, 34, t.auto)
-		add("manual", "По Ctrl+C", 292, 105, 128, 34, !t.auto)
+		add("manual", tr("По Ctrl+C"), 292, 105, 128, 34, !t.auto)
 		if t.focused() {
 			add("release", "Снять выбор", 291, 61, 129, 34, false)
 		}
@@ -175,7 +175,7 @@ func (t *tracker) buttons() []trackerButton {
 				} else {
 					add("link", "Продолжить", 148, 145, 128, 34, false)
 				}
-				add("spend", "+ Расход", 284, 145, 136, 34, false)
+				add("spend", tr("+ Расход"), 284, 145, 136, 34, false)
 			}
 			add("return", "К списку", 24, 462, 118, 42, false)
 			add("log", "Журнал", 151, 462, 120, 42, false)
@@ -224,7 +224,7 @@ func (t *tracker) buttons() []trackerButton {
 }
 
 func (t *tracker) controls() []control {
-	out := []control{settingsButton}
+	var out []control
 	for _, b := range t.buttons() {
 		out = append(out, b.control)
 	}
@@ -233,7 +233,7 @@ func (t *tracker) controls() []control {
 
 func (c *canvas) trackerPanel(t *tracker, hover string) {
 	if t.book == nil {
-		c.text(24, 160, 396, 20, true, coral, center, t.status)
+		c.text(24, 160, 396, 20, true, coral, center, statusText(t.status))
 		c.wrap(223, "Файл сохранён без изменений. Проверь %APPDATA%\\DivineDPS\\crafts.json и перезапусти приложение.")
 	} else {
 		i := t.book.Find(t.viewID)
@@ -328,7 +328,7 @@ func (c *canvas) trackerList(t *tracker, hover string) {
 		} else {
 			hint := "ПКМ по валюте  ·  ЛКМ по оружию"
 			if !t.auto || t.enabled && !t.mouseMode {
-				hint = "Валюта  Ctrl+Alt+C    ·    Оружие  Ctrl+C"
+				hint = tr("Валюта  Ctrl+Alt+C    ·    Оружие  Ctrl+C")
 			}
 			c.text(24, 268, 396, 17, true, white, center, "Нет записей")
 			c.text(24, 301, 396, 14, false, muted, center, hint)
@@ -355,24 +355,24 @@ func (c *canvas) trackerList(t *tracker, hover string) {
 			info = at.Local().Format("02.01  15:04:05")
 			switch {
 			case i.Stale:
-				info += "   ·   снимок устарел"
+				info += tr("   ·   снимок устарел")
 			case i.Snapshot != "":
-				info += "   ·   снимок есть"
+				info += tr("   ·   снимок есть")
 			default:
-				info += "   ·   нет снимка"
+				info += tr("   ·   нет снимка")
 			}
 		}
 		c.text(75, y+28, 222, 12, false, muted, left, info)
 		c.text(243, y+12, 122, 14, true, gold, right, itemCost(*i))
 	}
-	c.text(24, 414, 270, 16, true, white, left, "Сумма  "+total)
-	status = t.status
+	c.text(24, 414, 270, 16, true, white, left, tr("Сумма  ")+total)
+	status = statusText(t.status)
 	if t.bindID != 0 {
-		status = fmt.Sprintf("Для крафта #%d нажми Ctrl+C на оружии", t.bindID)
+		status = fmt.Sprintf(tr("Для крафта #%d нажми Ctrl+C на оружии"), t.bindID)
 	} else if !t.enabled && t.auto {
 		status = "При клике в PoE 2 читается область под курсором."
 	} else if t.mouseMode && t.auto && t.missed != 0 {
-		status = fmt.Sprintf("Пропусков %d   ·   %s", t.missed, status)
+		status = fmt.Sprintf(tr("Пропусков %d   ·   %s"), t.missed, status)
 	}
 	c.text(24, 441, 396, 14, false, muted, left, status)
 }
@@ -384,12 +384,12 @@ func (c *canvas) itemPanel(t *tracker, i *ledger.Item) {
 		size--
 	}
 	c.text(24, 80, 348, size, true, gold, left, title)
-	base := "База   " + shownCost(i.Base, i.BaseUnknown, i.BaseEstimated)
+	base := tr("База   ") + shownCost(i.Base, i.BaseUnknown, i.BaseEstimated)
 	if i.PaidCurrency != "" {
-		base = "База   " + strings.TrimSuffix(money(i.PaidAmount), " D") + " " + paymentLabel(i.PaidCurrency)
+		base = tr("База   ") + strings.TrimSuffix(money(i.PaidAmount), " D") + " " + paymentLabel(i.PaidCurrency)
 	}
 	c.text(24, 115, 174, 15, false, light, left, base)
-	c.text(195, 114, 225, 19, true, mint, right, "Итого  "+itemCost(*i))
+	c.text(195, 114, 225, 19, true, mint, right, tr("Итого  ")+itemCost(*i))
 	if t.page == "log" {
 		for j := 0; j < trackerRows; j++ {
 			index := len(i.Entries) - 1 - j - trackerRows*t.offset
@@ -398,7 +398,7 @@ func (c *canvas) itemPanel(t *tracker, i *ledger.Item) {
 			}
 			e := i.Entries[index]
 			y := 143 + j*52
-			c.text(24, y, 350, 15, true, white, left, fmt.Sprintf("%d × %s", e.Quantity, e.Name))
+			c.rawText(24, y, 350, 15, true, white, left, fmt.Sprintf("%d × %s", e.Quantity, e.Name))
 			c.text(24, y+22, 350, 14, false, muted, left, e.At.Local().Format("02.01  15:04:05")+"    ·    "+shownCost(int64(e.Quantity)*e.Unit, e.Pending, e.Estimated))
 		}
 		if len(i.Entries) == 0 {
@@ -417,7 +417,7 @@ func (c *canvas) itemPanel(t *tracker, i *ledger.Item) {
 	for j := 0; j < trackerRows && j+t.offset*trackerRows < len(rows); j++ {
 		r := rows[j+t.offset*trackerRows]
 		y := 228 + j*37
-		c.text(24, y, 210, 14, true, white, left, r.name)
+		c.rawText(24, y, 210, 14, true, white, left, r.name)
 		c.text(236, y, 51, 14, true, light, right, strconv.FormatInt(r.qty, 10))
 		c.text(290, y, 130, 14, false, gold, right, shownCost(r.sum, r.pending, r.estimated))
 		c.box(24, y+18, 396, 1, 0, rule)
@@ -426,7 +426,7 @@ func (c *canvas) itemPanel(t *tracker, i *ledger.Item) {
 		c.text(24, 284, 396, 16, false, muted, center, "Пока нет расходов")
 	}
 	c.text(24, 414, 272, 13, true, light, left, lastUse(i))
-	hint := t.status
+	hint := statusText(t.status)
 	if hint == "" {
 		hint = "Для исправления расхода открой журнал."
 	}
@@ -434,13 +434,13 @@ func (c *canvas) itemPanel(t *tracker, i *ledger.Item) {
 		hint = "Цена покупки неизвестна. Нажми «Изменить»."
 	}
 	if i.Stale || i.Snapshot == "" {
-		hint = "Для снимка результата нажми Ctrl+C на оружии."
+		hint = tr("Для снимка результата нажми Ctrl+C на оружии.")
 	}
 	if i.Done && (i.Stale || i.Snapshot == "") {
 		hint = "Нет снимка после последней траты."
 	}
 	if i.PaidCurrency != "" && i.PaidCurrency != "Divine Orb" {
-		hint = "База по курсу GGG   " + shownCost(i.Base, i.BaseUnknown, i.BaseEstimated)
+		hint = tr("База по курсу GGG   ") + shownCost(i.Base, i.BaseUnknown, i.BaseEstimated)
 	} else if i.BaseEstimated {
 		hint = "Цена из объявления. Подтверди её в «Изменить»."
 	}
@@ -450,9 +450,9 @@ func (c *canvas) itemPanel(t *tracker, i *ledger.Item) {
 func (c *canvas) markPanel(t *tracker) {
 	c.text(24, 78, 258, 21, true, gold, left, "Оружие и стопки")
 	c.text(24, 122, 132, 15, true, white, left, "Выбор оружия")
-	hint := "Все траты идут на пушку, выбранную через Ctrl+C."
+	hint := tr("Все траты идут на пушку, выбранную через Ctrl+C.")
 	if t.auto {
-		hint = "Ctrl+C один раз в центре каждой пушки."
+		hint = tr("Ctrl+C один раз в центре каждой пушки.")
 	}
 	if t.auto && (t.mouseMode || !t.enabled) {
 		hint = "ПКМ по стопке, затем ЛКМ по оружию."
@@ -473,7 +473,7 @@ func (c *canvas) markPanel(t *tracker) {
 		c.text(24, 267, 396, 18, false, muted, center, "Нет привязанных ячеек")
 	}
 	c.text(24, 414, 270, 14, true, gold, left, "При смене вкладки ставь на паузу.")
-	note := "Ctrl+Alt+C обновит место и остаток стопки."
+	note := tr("Ctrl+Alt+C обновит место и остаток стопки.")
 	if t.auto && (t.mouseMode || !t.enabled) {
 		note = "Иконки читаются при клике. Кадры не сохраняются."
 	}
@@ -486,7 +486,7 @@ func (c *canvas) expenseForm(t *tracker) {
 		title = "Данные оружия"
 	}
 	if t.page == "spend" {
-		title = fmt.Sprintf("Расход для #%d", t.viewID)
+		title = fmt.Sprintf(tr("Расход для #%d"), t.viewID)
 	}
 	c.text(24, 79, 396, 21, true, gold, left, title)
 	drawField := func(id, x, y, w int, label string) {
@@ -504,26 +504,26 @@ func (c *canvas) expenseForm(t *tracker) {
 		if id == t.form.field && !t.form.selected {
 			text += "|"
 		}
-		c.text(x+10, y+21, w-20, 16, true, white, left, text)
+		c.rawText(x+10, y+21, w-20, 16, true, white, left, text)
 	}
 	hint := "Для своей базы введи 0."
 	if t.page == "spend" {
-		drawField(0, 24, 137, 396, "Название на английском или Ctrl+V с предметом")
+		drawField(0, 24, 137, 396, tr("Название на английском или Ctrl+V с предметом"))
 		drawField(1, 24, 225, 129, "Штук")
 		drawField(2, 166, 225, 254, "Цена за 1 в D · пусто для авто")
 		hint = "Нет котировки. Запишем количество без цены."
 		if t.form.values[2] != "" {
 			hint = "Будет использована указанная тобой цена."
 		} else if q, ok := t.rate(t.form.values[0], time.Now()); ok {
-			hint = "Авто   ·   " + money(q) + " за штуку"
+			hint = tr("Авто   ·   ") + money(q) + tr(" за штуку")
 		}
 	} else {
-		drawField(0, 24, 137, 396, "Название или Ctrl+V с описанием базы")
+		drawField(0, 24, 137, 396, tr("Название или Ctrl+V с описанием базы"))
 		drawField(1, 24, 225, 396, "Цена покупки")
 		if t.form.paidIn != 0 {
 			hint = "Без курса GGG сумма останется в исходной валюте."
 			if q, ok := t.rate(paymentCurrency[t.form.paidIn], time.Now()); ok {
-				hint = "Биржа GGG   ·   " + money(q) + " за 1 " + paymentLabel(paymentCurrency[t.form.paidIn])
+				hint = tr("Биржа GGG   ·   ") + money(q) + tr(" за 1 ") + paymentLabel(paymentCurrency[t.form.paidIn])
 			}
 		}
 		if t.form.listing {
@@ -538,7 +538,7 @@ func (c *canvas) expenseForm(t *tracker) {
 func (c *canvas) bindingResult(t *tracker) {
 	c.text(24, 93, 396, 15, true, mint, center, "СЧЁТЧИК ЗАТРАТ")
 	c.text(24, 133, 396, 21, true, gold, center, t.title)
-	c.text(24, 168, 396, 15, false, light, center, t.info)
+	c.text(24, 168, 396, 15, false, light, center, statusText(t.info))
 	c.box(24, 203, 396, 146, 10, raised)
 	var items, stacks int
 	for _, m := range t.marks {
@@ -553,26 +553,26 @@ func (c *canvas) bindingResult(t *tracker) {
 		c.text(35, 235, 374, 18, true, white, center, "Крафт мышью")
 		c.text(24, 276, 396, 15, false, light, center, "ПКМ по валюте, затем ЛКМ по оружию.")
 		c.text(24, 303, 396, 14, false, muted, center, "При каждом выборе проверяется иконка.")
-		c.text(24, 326, 396, 14, false, muted, center, "Ctrl+C сохранит результат в карточке.")
+		c.text(24, 326, 396, 14, false, muted, center, tr("Ctrl+C сохранит результат в карточке."))
 		note = "Если иконка скрыта, добавь расход вручную."
 	} else if t.auto {
-		title := fmt.Sprintf("Стопки · %d     Оружие · %d", stacks, items)
+		title := fmt.Sprintf(tr("Стопки · %d     Оружие · %d"), stacks, items)
 		c.text(35, 235, 374, 18, true, white, center, title)
-		c.text(24, 276, 396, 15, false, light, center, "Нажми Ctrl+C в центре каждой пушки один раз.")
+		c.text(24, 276, 396, 15, false, light, center, tr("Нажми Ctrl+C в центре каждой пушки один раз."))
 		c.text(24, 303, 396, 14, false, muted, center, "Дальше применяй валюту в любом порядке.")
 		c.text(24, 326, 396, 14, false, muted, center, "Цель меняется по клику, в том числе с Shift.")
 	} else {
-		title := "Выбор оружия по Ctrl+C"
+		title := tr("Выбор оружия по Ctrl+C")
 		if t.focused() {
 			title = t.focusLabel()
 		}
 		c.text(35, 235, 374, 18, true, white, center, title)
-		c.text(24, 276, 396, 15, false, light, center, "Ctrl+C выберет пушку или обновит снимок")
+		c.text(24, 276, 396, 15, false, light, center, tr("Ctrl+C выберет пушку или обновит снимок"))
 		c.text(24, 303, 396, 14, false, muted, center, "Оружие можно перемещать. Shift для серии.")
-		c.text(24, 326, 396, 14, false, muted, center, "Перед сменой пушки нажми Ctrl+C на новой.")
+		c.text(24, 326, 396, 14, false, muted, center, tr("Перед сменой пушки нажми Ctrl+C на новой."))
 	}
 	c.text(24, 388, 396, 15, true, gold, center, "Оценка по кликам, без проверки успеха")
 	c.text(24, 416, 396, 14, false, light, center, note)
 	c.box(24, 457, 396, 1, 0, rule)
-	c.text(24, 485, 396, 14, false, muted, center, "Клик вне окна закроет его    ·    Ctrl+C покажет DPS")
+	c.text(24, 485, 396, 14, false, muted, center, tr("Клик вне окна закроет его    ·    ")+screen.checkKey()+tr(" покажет DPS"))
 }

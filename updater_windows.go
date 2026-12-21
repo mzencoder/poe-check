@@ -62,7 +62,7 @@ func manualUpdate() {
 		return
 	}
 	if screen.portable && updater.pending == nil {
-		answer, _, _ := messageBox.Call(mainWindow, uintptr(unsafe.Pointer(wide("Установить Divine DPS в профиль Windows и создать ярлык? Для автообновлений запускай программу через ярлык. Отдельный EXE останется на месте."))), uintptr(unsafe.Pointer(wide(appTitle))), 0x24)
+		answer, _, _ := messageBox.Call(mainWindow, uintptr(unsafe.Pointer(wide(tr("Установить Divine DPS в профиль Windows и создать ярлык? Для автообновлений запускай программу через ярлык. Отдельный EXE останется на месте.")))), uintptr(unsafe.Pointer(wide(appTitle))), 0x24)
 		if answer != 6 {
 			return
 		}
@@ -176,7 +176,7 @@ func finishUpdates() {
 		proc.Release()
 		return
 	}
-	messageBox.Call(0, uintptr(unsafe.Pointer(wide("Не удалось запустить обновление. При следующем запуске Divine DPS повторит попытку."))), uintptr(unsafe.Pointer(wide(appTitle))), 0x30)
+	messageBox.Call(0, uintptr(unsafe.Pointer(wide(tr("Не удалось запустить обновление. При следующем запуске Divine DPS повторит попытку.")))), uintptr(unsafe.Pointer(wide(appTitle))), 0x30)
 }
 
 func runInstaller(dir string, u *release.Update, key ed25519.PublicKey, current string) (*os.Process, error) {

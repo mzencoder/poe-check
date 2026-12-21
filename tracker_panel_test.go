@@ -18,20 +18,24 @@ func TestTrackerPanel(t *testing.T) {
 	tr, raw, _ := eventTracker(t)
 	now := time.Now()
 	screen = panelState{goal: defaultGoal, tracker: tr}
-	if hitTest(375, 143) != "craft" {
+	if hitTest(90, 198) != "craft" {
 		t.Fatal("no tracker button")
 	}
 	screen.trackingPage = true
 	snap := func(name string) {
 		t.Helper()
 		for _, b := range tr.buttons() {
-			if got := hitTest(b.x+b.w/2, b.y+b.h/2); got != b.id {
+			if got := hitTest(sidebarWidth+b.x+b.w/2, b.y+b.h/2); got != b.id {
 				t.Fatalf("%s: %s clicked as %s", name, b.id, got)
 			}
 		}
 		img := render(1, false, "")
 		if os.Getenv("TRACKER_PREVIEWS") == "1" {
 			savePNG(t, "dist/craft-lab/"+name+".png", img)
+			old := screen.appearance
+			screen.English, screen.Light = true, true
+			savePNG(t, "dist/craft-lab/en-"+name+".png", render(1, false, ""))
+			screen.appearance = old
 		}
 	}
 	tr.enabled = false

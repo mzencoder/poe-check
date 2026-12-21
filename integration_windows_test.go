@@ -81,12 +81,14 @@ func TestWindowsUI(t *testing.T) {
 	if ok, _, _ := getWindowRect.Call(panel, uintptr(unsafe.Pointer(&bounds))); ok == 0 || bounds.right <= bounds.left || bounds.bottom <= bounds.top {
 		t.Fatalf("invalid main window bounds: %+v", bounds)
 	}
+	screen.settings = true
+	defer func() { screen.settings = false }()
 	pack := func(x, y int32) uintptr { return uintptr(uint16(x)) | uintptr(uint16(y))<<16 }
 	if send(panel, wmNCHitTest, 0, pack(bounds.left+60, bounds.top+10)) != 2 {
 		t.Fatal("main window is not draggable")
 	}
 	sendClick := func(x, y int) {
-		point := pack(int32(x)*(bounds.right-bounds.left)/panelWidth, int32(y)*(bounds.right-bounds.left)/panelWidth)
+		point := pack(int32(x)*(bounds.right-bounds.left)/mainWidth, int32(y)*(bounds.right-bounds.left)/mainWidth)
 		send(panel, wmMouseMove, 0, point)
 		send(panel, wmLButtonDown, 1, point)
 		send(panel, wmLButtonUp, 0, point)
@@ -98,12 +100,27 @@ func TestWindowsUI(t *testing.T) {
 		}
 		sendClick(x, y)
 	}
-	click("ele", 213, 25)
+	for _, nav := range []struct {
+		id string
+		y  int
+	}{{"craft", 198}, {"calculator", 149}, {"settings", 100}} {
+		click(nav.id, 90, nav.y)
+		var actual winRect
+		if ok, _, _ := getWindowRect.Call(panel, uintptr(unsafe.Pointer(&actual))); ok == 0 || actual != bounds {
+			t.Fatalf("window changed on %s: %+v", nav.id, actual)
+		}
+	}
+	click("alt", sidebarWidth+352, 97)
+	if b, e := os.ReadFile(filepath.Join(dir, "DivineDPS", "check-key.txt")); e != nil || string(b) != "ctrl-alt-c" {
+		t.Fatal("hotkey preference", e)
+	}
+	click("plain", sidebarWidth+230, 97)
+	click("ele", sidebarWidth+350, 183)
 	modePath := filepath.Join(dir, "DivineDPS", "damage-mode.txt")
 	if b, e := os.ReadFile(modePath); e != nil || string(b) != "elemental" {
 		t.Fatal("elemental preference", e)
 	}
-	click("phys", 170, 25)
+	click("phys", sidebarWidth+240, 183)
 	if b, e := os.ReadFile(modePath); e != nil || string(b) != "physical" {
 		t.Fatal("physical preference", e)
 	}
@@ -117,11 +134,12 @@ func TestWindowsUI(t *testing.T) {
 	defer destroyWindow.Call(fake)
 	saveThreshold := func(value string) {
 		t.Helper()
-		click("settings", 285, 25)
+		click("pig", 78, 247)
+		sendClick(sidebarWidth+295, 275)
 		for _, digit := range value {
 			send(panel, 0x0102, uintptr(digit), 1) // WM_CHAR replaces the selected threshold
 		}
-		sendClick(310, 483) // Save is on the child's settings page only.
+		sendClick(sidebarWidth+360, 325) // Save is on the child's settings page only.
 		data, err := os.ReadFile(filepath.Join(dir, "DivineDPS", "threshold.txt"))
 		if err != nil {
 			t.Fatal(err)
@@ -135,9 +153,10 @@ func TestWindowsUI(t *testing.T) {
 		if copied := readClipboard(0, 0); copied != text {
 			t.Fatal("clipboard round-trip did not preserve the sample")
 		}
-		click("paste", 120, 140)
-		if ok, _, _ := getWindowRect.Call(panel, uintptr(unsafe.Pointer(&bounds))); ok == 0 || bounds.bottom-bounds.top < bounds.right-bounds.left {
-			t.Fatal("panel did not expand after paste")
+		send(panel, 0x0302, 0, 0)
+		before := bounds
+		if ok, _, _ := getWindowRect.Call(panel, uintptr(unsafe.Pointer(&bounds))); ok == 0 || bounds != before {
+			t.Fatal("window resized after paste")
 		}
 		onClipboard(text)
 		paste := func(raw string) {
@@ -145,7 +164,7 @@ func TestWindowsUI(t *testing.T) {
 			if !putTestItem(t, fake, raw) {
 				t.Fatal("lost test clipboard")
 			}
-			click("paste", 120, 488)
+			send(panel, 0x0302, 0, 0)
 		}
 		paste(demoItem)
 		if findChild(celebrationTitle) != 0 {
@@ -216,7 +235,7 @@ func TestWindowsUI(t *testing.T) {
 	}
 	// Shell-less Windows runners fall back to minimizing the window.
 	for _, closeWindow := range []func(){
-		func() { click("close", 405, 25) },
+		func() { click("close", sidebarWidth+405, 25) },
 		func() { send(panel, 0x0010, 0, 0) },
 	} {
 		closeWindow()
@@ -563,5 +582,11 @@ func TestOverlappingCopies(t *testing.T) {
 	c.change, c.sequence = copyEvent{1, 250}, 43
 	if c.consume(1, false) != noCopy {
 		t.Fatal("Alt+C without Ctrl must not read the clipboard")
+	}
+}
+
+func TestCheckShortcut(t *testing.T) {
+	if checkMode(dpsCopy, true, demoItem) != noCopy || checkMode(craftCopy, true, demoItem) != dpsCopy || checkMode(craftCopy, true, eventStack("Divine Orb", 5)) != craftCopy || checkMode(craftCopy, false, demoItem) != craftCopy || checkMode(dpsCopy, false, demoItem) != dpsCopy {
+		t.Fatal("check shortcut conflicts with crafting")
 	}
 }

@@ -74,7 +74,7 @@ https://commons.wikimedia.org/wiki/File:Man_grunts_like_pig.ogg
 “Pig - Grunt and Squeal 2 - 96kHz.wav” by JarredGibb on Freesound
 https://freesound.org/people/JarredGibb/sounds/233175/
 CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
-Short excerpts layered as a single cartoon oink, edited for pitch, timing,
+Short excerpts used separately and layered for single oinks, edited for pitch, timing,
 filtering, level, and fades. Embedded as 22.05 kHz mono PCM.
 
 Path of Exile 2 item names, currency identifiers and icon references

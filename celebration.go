@@ -23,31 +23,48 @@ var pigPNG []byte
 //go:embed assets/grunt.wav
 var gruntWAV []byte
 
+//go:embed assets/king.png
+var kingPNG []byte
+
+//go:embed assets/biker.png
+var bikerPNG []byte
+
+//go:embed assets/cheery.wav
+var cheeryWAV []byte
+
+//go:embed assets/bass.wav
+var bassWAV []byte
+var soundClips = [...][]byte{gruntWAV, cheeryWAV, bassWAV}
+var pigImages = [...][]byte{pigPNG, kingPNG, bikerPNG}
+var pigNames = [...]string{"Кепка", "Король", "Байкер"}
+var soundNames = [...]string{"Обычный", "Задорный", "Бас"}
+
 func (r report) celebrates(threshold int) bool {
 	// Use exactly the same hundredths as the displayed number, including
 	// a possible half-cent rounding up to 900.00.
 	return threshold > 0 && r.reason == "" && (r.rangeAt20(screen.kind()).now+1)/2 >= threshold*100
 }
 
-// All rendering is on the window thread. Keep only the current DPI's sprite.
-var pigSource = func() image.Image {
-	img, err := png.Decode(bytes.NewReader(pigPNG))
+// Keep separate thumbnail and animation caches at the current DPI.
+var thumbnails [len(pigImages)]*image.RGBA
+var sprites [len(pigImages)]*image.RGBA
+
+func pigImage(i, h int, cache *[len(pigImages)]*image.RGBA) *image.RGBA {
+	if img := cache[i]; img != nil && img.Rect.Dy() == h {
+		return img
+	}
+	src, err := png.Decode(bytes.NewReader(pigImages[i]))
 	if err != nil {
 		panic(err)
 	}
+	b := src.Bounds()
+	w := roundRatio(b.Dx()*h, b.Dy())
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	xdraw.CatmullRom.Scale(img, img.Bounds(), src, b, draw.Src, nil)
+	cache[i] = img
 	return img
-}()
-var pigSprite *image.RGBA
-
-func pigAtHeight(h int) *image.RGBA {
-	if pigSprite == nil || pigSprite.Rect.Dy() != h {
-		b := pigSource.Bounds()
-		w := roundRatio(b.Dx()*h, b.Dy())
-		pigSprite = image.NewRGBA(image.Rect(0, 0, w, h))
-		xdraw.CatmullRom.Scale(pigSprite, pigSprite.Bounds(), pigSource, b, draw.Src, nil)
-	}
-	return pigSprite
 }
+func pigAtHeight(h int) *image.RGBA { return pigImage(screen.Pig, h, &sprites) }
 
 type firework struct {
 	x, y, start, radius float64

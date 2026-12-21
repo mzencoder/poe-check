@@ -51,7 +51,7 @@ func updatePrices() {
 func onCraftClipboard(text string, slot gameSlot) {
 	t := screen.tracker
 	if t != nil && t.choice != nil {
-		t.title, t.info = "Выбери оружие", "Открой раздел «Затраты» для выбора."
+		t.title, t.info = "Выбери оружие", "Открой раздел «История крафта» для выбора."
 		screen.bindingInfo = true
 		return
 	}
@@ -77,7 +77,7 @@ func onTrackedResult(text string, slot gameSlot) {
 			screen.receiptID = i.ID
 		}
 		if t.choice != nil {
-			screen.trackingPage = true
+			act("craft")
 		}
 	}
 }

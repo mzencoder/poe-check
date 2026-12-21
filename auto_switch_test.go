@@ -282,7 +282,7 @@ func TestAutoSwitchPanel(t *testing.T) {
 	snap := func(name string, overlay bool) {
 		t.Helper()
 		for _, b := range tr.buttons() {
-			if got := hitTest(b.x+b.w/2, b.y+b.h/2); got != b.id {
+			if got := hitTest(sidebarWidth+b.x+b.w/2, b.y+b.h/2); got != b.id {
 				t.Fatalf("%s got %s want %s", name, got, b.id)
 			}
 		}

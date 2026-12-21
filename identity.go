@@ -188,7 +188,7 @@ func (t *tracker) copyWeapon(raw string, p gameSlot, now time.Time) string {
 		return ""
 	}
 	if t.choice != nil {
-		return "Выбери оружие в разделе «Затраты»"
+		return "Выбери оружие в разделе «История крафта»"
 	}
 	if p.valid() {
 		t.invalidate(p)
@@ -221,7 +221,7 @@ func (t *tracker) copyWeapon(raw string, p gameSlot, now time.Time) string {
 	if len(ids) > 0 {
 		t.choice = &weaponChoice{candidates: ids, from: from, raw: raw, name: name, pos: p, at: now}
 		t.page, t.offset = "choose", 0
-		t.status = "Выбери оружие в разделе «Затраты»"
+		t.status = "Выбери оружие в разделе «История крафта»"
 		return t.status
 	}
 	t.prepareWeapon(raw, name, p)
@@ -298,7 +298,7 @@ func (c *canvas) choicePanel(t *tracker) {
 	c.text(24, 109, 396, 16, true, white, left, q.name)
 	info := "Есть похожие вещи. Учёт ждёт твоего выбора."
 	if q.from != 0 {
-		info = fmt.Sprintf("Перенос расходов из #%d", q.from)
+		info = fmt.Sprintf(tr("Перенос расходов из #%d"), q.from)
 	}
 	c.text(24, 139, 396, 14, false, light, left, info)
 	for j := 0; j < trackerRows && t.offset*trackerRows+j < len(q.candidates); j++ {

@@ -4,6 +4,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"github.com/mzencoder/poe-check/internal/market"
 )
 
 var (
@@ -202,6 +204,15 @@ func (c *copyListener) finishCopy(game uintptr, beforeClick bool) {
 		return
 	}
 	if text := readClipboard(game, c.sequence); text != "" && gameWindow() == game {
+		mode = checkMode(mode, screen.altCheck, text)
+		if mode == noCopy {
+			// Keep the tracking snapshot without opening a second DPS overlay.
+			if craftWatch.enabled && evaluate(text).now.aps > 0 {
+				onTrackedResult(text, slot)
+				redrawMain()
+			}
+			return
+		}
 		if mode == craftCopy {
 			wasEnabled, down, held := craftWatch.enabled, c.cDown, c.held
 			if wasEnabled {
@@ -287,4 +298,17 @@ func readClipboard(game, sequence uintptr) string {
 	buf := make([]uint16, size/2)
 	moveMemory.Call(uintptr(unsafe.Pointer(&buf[0])), data, uintptr(len(buf))*2)
 	return syscall.UTF16ToString(buf)
+}
+
+func checkMode(mode copyMode, alt bool, text string) copyMode {
+	if !alt || mode == noCopy {
+		return mode
+	}
+	if mode == dpsCopy {
+		return noCopy
+	}
+	if _, _, stack := market.ReadStack(text); stack {
+		return craftCopy
+	}
+	return dpsCopy
 }

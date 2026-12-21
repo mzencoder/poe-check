@@ -84,7 +84,7 @@ func wide(s string) *uint16 {
 }
 
 func message(s string) {
-	messageBox.Call(mainWindow, uintptr(unsafe.Pointer(wide(s))), uintptr(unsafe.Pointer(wide(appTitle))), 0x30)
+	messageBox.Call(mainWindow, uintptr(unsafe.Pointer(wide(tr(s)))), uintptr(unsafe.Pointer(wide(appTitle))), 0x30)
 }
 
 func main() {
@@ -98,27 +98,30 @@ func main() {
 		return
 	}
 
+	screen.appearance = loadAppearance()
 	screen.threshold = loadThreshold()
 	screen.ele = loadMode()
+	screen.altCheck = loadCheckKey()
+	act("settings")
 	screen.tracker = loadTracker()
 	if err := registerPanelClass(); err != nil {
-		message(fmt.Sprint("Не удалось зарегистрировать окно. ", err))
+		message(fmt.Sprint(tr("Не удалось зарегистрировать окно. "), err))
 		return
 	}
 	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
 	mainWindow, _, _ = createWindow.Call(exAppWindow|exLayered, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(title)),
-		wsPopup|wsCaption|wsSysMenu|wsMinimizeBox, 0, 0, panelWidth, panelHeight, 0, 0, instance, 0)
+		wsPopup|wsCaption|wsSysMenu|wsMinimizeBox, 0, 0, mainWidth, panelHeight, 0, 0, instance, 0)
 	if mainWindow == 0 {
 		message("Не удалось создать окно приложения.")
 		return
 	}
 	if err := placeMain(true); err != nil {
-		message(fmt.Sprint("Не удалось отобразить окно. ", err))
+		message(fmt.Sprint(tr("Не удалось отобразить окно. "), err))
 		return
 	}
 	startTray()
 	if err := startListening(mainWindow); err != nil {
-		message(fmt.Sprint("Автоматический показ в игре недоступен. Вставьте предмет в это окно через Ctrl+V.\n\n", err))
+		message(fmt.Sprint(tr("Автоматический показ в игре недоступен. Вставьте предмет в это окно через Ctrl+V.\n\n"), err))
 	}
 
 	startUpdater()
@@ -151,7 +154,15 @@ func registerPanelClass() error {
 	if icon == 0 {
 		icon, _, _ = loadIcon.Call(0, 32512) // IDI_APPLICATION
 	}
-	tray.icon = icon
+	// Ask Windows for the small variant of the embedded Divine Orb group.
+	metrics := user32.NewProc("GetSystemMetrics")
+	cx, _, _ := metrics.Call(49)
+	cy, _, _ := metrics.Call(50)
+	small, _, _ := user32.NewProc("LoadImageW").Call(instance, 1, 1, cx, cy, 0x8000)
+	if small == 0 {
+		small = icon
+	}
+	tray.icon = small
 	arrow, _, _ := loadCursor.Call(0, 32512)
 	class := struct {
 		size, style                        uint32
@@ -160,7 +171,7 @@ func registerPanelClass() error {
 		instance, icon, cursor, background uintptr
 		menu, name                         *uint16
 		smallIcon                          uintptr
-	}{proc: syscall.NewCallback(windowProc), instance: instance, icon: icon, cursor: arrow, name: className, smallIcon: icon}
+	}{proc: syscall.NewCallback(windowProc), instance: instance, icon: icon, cursor: arrow, name: className, smallIcon: small}
 	class.size = uint32(unsafe.Sizeof(class))
 	if ok, _, err := registerClass.Call(uintptr(unsafe.Pointer(&class))); ok == 0 {
 		return err
@@ -257,8 +268,39 @@ func perform(action string) {
 		return
 	case "paste":
 		onClipboard(readClipboard(0, 0))
-	case "craft":
-		screen.trackingPage = true
+		act("calculator")
+	case "play":
+		playGrunt()
+		return
+	case "ru", "en", "dark", "light", "cap", "king", "biker", "classic", "cheery", "bass":
+		next := screen.appearance
+		switch action {
+		case "ru", "en":
+			next.English = action == "en"
+		case "dark", "light":
+			next.Light = action == "light"
+		case "cap", "king", "biker":
+			next.Pig = map[string]int{"cap": 0, "king": 1, "biker": 2}[action]
+		case "classic", "cheery", "bass":
+			next.Sound = map[string]int{"classic": 0, "cheery": 1, "bass": 2}[action]
+		}
+		if err := next.save(); err != nil {
+			message(tr("Не удалось сохранить настройки."))
+			return
+		}
+		screen.appearance = next
+		ensureTray()
+		if overlayWindow != 0 {
+			drawLayer(overlayWindow, render(overlayScale, true, ""), nil)
+		}
+	case "craft", "settings", "calculator", "pig":
+		act(action)
+	case "plain", "alt":
+		if err := saveCheckKey(action == "alt"); err != nil {
+			message("Не удалось сохранить сочетание клавиш.")
+			return
+		}
+		act(action)
 	case "install":
 		if screen.updateReady && updater.pending != nil {
 			manualUpdate()
@@ -272,10 +314,11 @@ func perform(action string) {
 			return
 		}
 		if err := saveThreshold(v); err != nil {
-			message(fmt.Sprint("Не удалось сохранить порог свинки. ", err))
+			message(fmt.Sprint(tr("Не удалось сохранить порог свинки. "), err))
 			return
 		}
-		screen.threshold, screen.settings = v, false
+		screen.threshold, screen.editing = v, false
+		screen.edit = editThreshold(v)
 	default:
 		if screen.trackingPage && !screen.settings && action != "settings" {
 			trackerAction(action)
@@ -413,8 +456,13 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 			return 0
 		case wmCaptureChanged:
 			pressed = ""
+		case 0x0302: // WM_PASTE
+			if !screen.trackingPage && !screen.editing {
+				perform("paste")
+			}
+			return 0
 		case wmKeyDown:
-			if screen.settings {
+			if screen.settings && screen.editing && !screen.trackingPage {
 				switch wparam {
 				case 0x0D:
 					perform("save")
@@ -458,7 +506,7 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 				return 0
 			}
 		case wmChar:
-			if screen.settings {
+			if screen.settings && screen.editing && !screen.trackingPage {
 				screen.edit.input(rune(wparam))
 				redrawMain()
 				return 0

@@ -12,11 +12,14 @@ func TestElementalMode(t *testing.T) {
 	for _, key := range []string{"AppData", "HOME", "XDG_CONFIG_HOME"} {
 		t.Setenv(key, t.TempDir())
 	}
+	if loadCheckKey() || saveCheckKey(true) != nil || !loadCheckKey() || saveCheckKey(false) != nil || loadCheckKey() {
+		t.Fatal("check shortcut persistence")
+	}
 	if loadMode() {
 		t.Fatal("expected physical on initial launch")
 	}
 	onClipboard(sample(t, "elemental-bow-en"))
-	if hitTest(165, 25) != "phys" || hitTest(215, 25) != "ele" {
+	if hitTest(sidebarWidth+165, 25) != "phys" || hitTest(sidebarWidth+215, 25) != "ele" {
 		t.Fatal("damage controls")
 	}
 	act("ele")
@@ -52,7 +55,7 @@ func TestElementalMode(t *testing.T) {
 		t.Fatal("chaos/physical leaked into elemental DPS")
 	}
 	onClipboard(highDPSItem)
-	if screen.result.eleOdds.total != 0 || screen.result.rangeAt20(elemental) != (dpsRange{}) || hitTest(296, 417) != "" {
+	if screen.result.eleOdds.total != 0 || screen.result.rangeAt20(elemental) != (dpsRange{}) || hitTest(sidebarWidth+296, 417) != "" {
 		t.Fatal("physical-only item")
 	}
 }

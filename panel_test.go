@@ -20,13 +20,18 @@ func TestPanel(t *testing.T) {
 	old := screen
 	defer func() { screen = old }()
 	screen = panelState{goal: defaultGoal, threshold: defaultThreshold, updateStatus: "Установлена последняя версия"}
-	if hitTest(96, 140) != "paste" || hitTest(308, 140) != "craft" || hitTest(96, 488) != "" || hitTest(296, 417) != "" {
-		t.Fatal("bad start controls")
+	act("settings")
+	if hitTest(80, 100) != "settings" || hitTest(80, 198) != "craft" {
+		t.Fatal("missing navigation")
 	}
 	check := func(name string, overlay bool, scale float64) {
 		t.Helper()
 		frame := render(scale, overlay, "")
-		if frame.Rect.Dx() != int(panelWidth*scale) || frame.Rect.Dy() != int(math.Round(float64(screen.height(overlay))*scale)) || frame.RGBAAt(0, 0).A != 0 || frame.RGBAAt(80, 80).A != 255 {
+		width := mainWidth
+		if overlay {
+			width = panelWidth
+		}
+		if frame.Rect.Dx() != int(math.Round(float64(width)*scale)) || frame.Rect.Dy() != int(math.Round(float64(screen.height(overlay))*scale)) || frame.RGBAAt(0, 0).A != 0 || frame.RGBAAt(80, 80).A != 255 {
 			t.Fatalf("bad render %s", name)
 		}
 		if os.Getenv("PREVIEWS") == "1" {
@@ -34,25 +39,24 @@ func TestPanel(t *testing.T) {
 		}
 	}
 	check("start", false, 1)
-	if screen.height(false) != 184 || hitTest(333, 190) != "" {
-		t.Fatal("unexpected install action")
-	}
-	screen.updateReady = true
-	screen.updateStatus = "Обновление 1.6.1"
-	if screen.height(false) != 240 || hitTest(333, 190) != "install" || hitTest(96, 140) != "paste" || hitTest(330, 140) != "craft" {
-		t.Fatal("ready controls")
-	}
-	check("update-ready", false, 1)
-	screen.updateReady = false
-	screen.updateStatus = "Установлена последняя версия"
-	if hitTest(285, 25) != "settings" {
-		t.Fatal("missing settings")
-	}
-	act("settings")
 	check("settings", false, 1)
-	if hitTest(310, 483) != "save" || hitTest(220, 273) != "field" || hitTest(75, 270) != "lower" {
-		t.Fatal("missing threshold controls")
+	screen.edit = editThreshold(920)
+	for _, scale := range []float64{0.75, 1, 1.25, 1.5, 2} {
+		check("settings-scale", false, scale)
+		for _, b := range settingsControls {
+			if b.y+b.h > panelHeight || b.x+b.w > panelWidth || hitTest(sidebarWidth+b.x+b.w/2, b.y+b.h/2) != b.id {
+				t.Fatal(b)
+			}
+		}
 	}
+	screen.edit = editThreshold(900)
+	screen.updateReady = true
+	screen.updateStatus = "Обновление 1.6.3"
+	check("update-ready", false, 1)
+	if screen.height(false) != panelHeight || hitTest(sidebarWidth+355, 421) != "updates" {
+		t.Fatal("update button")
+	}
+	screen.updateReady = false
 	act("raise")
 	act("raise")
 	act("lower")
@@ -65,26 +69,28 @@ func TestPanel(t *testing.T) {
 	}
 	screen.edit.input('1')
 	act("cancel")
-	if screen.settings || screen.threshold != 900 {
+	if !screen.settings || screen.threshold != 900 {
 		t.Fatal("cancel applied change")
 	}
+	act("calculator")
 	onClipboard(demoItem)
 	if screen.result.reason != "" {
 		t.Error(screen)
 	}
 	check("example", false, 1)
 	screen.updateReady = true
-	if hitTest(333, 535) != "install" || hitTest(150, 482) != "paste" {
+	if hitTest(90, 404) != "install" || hitTest(sidebarWidth+150, 482) != "" {
 		t.Fatal("result controls")
 	}
 	check("result-update", false, 1)
 	screen.updateReady = false
+	act("calculator")
 	onClipboard(demoItem)
 	if screen.result.now.total() != 132835 {
 		t.Error(screen)
 	}
 	check("overlay", true, 1.5)
-	if hitTest(296, 417) != "less" || hitTest(388, 417) != "more" {
+	if hitTest(sidebarWidth+296, 417) != "less" || hitTest(sidebarWidth+388, 417) != "more" {
 		t.Fatal("missing controls")
 	}
 	for range 60 {
@@ -210,8 +216,12 @@ func TestDamageBreakdown(t *testing.T) {
 		for _, overlay := range []bool{false, true} {
 			frame := render(1, overlay, "")
 			for y := 164; y <= 192; y++ {
-				a, b := frame.PixOffset(24, y), frame.PixOffset(420, y)
-				if !bytes.Equal(frame.Pix[a:b], expected.Pix[a:b]) {
+				dx := 0
+				if !overlay {
+					dx = sidebarWidth
+				}
+				a, b := frame.PixOffset(dx+24, y), frame.PixOffset(dx+420, y)
+				if !bytes.Equal(frame.Pix[a:b], expected.Pix[expected.PixOffset(24, y):expected.PixOffset(420, y)]) {
 					t.Fatalf("%s: wrong damage row at y=%d, overlay=%v", r.name, y, overlay)
 				}
 			}

@@ -31,12 +31,18 @@ func newCanvas(width, height int, scale float64) *canvas {
 }
 
 func tint(hex int) *image.Uniform {
+	hex = themeColor(hex)
 	return image.NewUniform(color.RGBA{R: uint8(hex >> 16), G: uint8(hex >> 8), B: uint8(hex), A: 255})
 }
 
 func (c *canvas) px(v int) int { return int(math.Round(float64(v) * c.scale)) }
 
 func (c *canvas) box(x, y, w, h, r, col int) {
+	if r >= 15 {
+		r -= 10
+	} else if w > 18 || h > 18 {
+		r = min(r, 3)
+	}
 	rect := image.Rect(c.px(x), c.px(y), c.px(x+w), c.px(y+h))
 	if r == 0 {
 		draw.Draw(c, rect, tint(col), image.Point{}, draw.Src)
@@ -142,6 +148,11 @@ const (
 )
 
 func (c *canvas) text(x, y, width, size int, bold bool, col, align int, s string) {
+	c.rawText(x, y, width, size, bold, col, align, tr(s))
+}
+
+// Do not translate player input, item names or copied modifiers.
+func (c *canvas) rawText(x, y, width, size int, bold bool, col, align int, s string) {
 	f := c.face(size, bold)
 	d := font.Drawer{Dst: c.RGBA, Src: tint(col), Face: f}
 	w := c.px(width)
@@ -170,6 +181,7 @@ func (c *canvas) text(x, y, width, size int, bold bool, col, align int, s string
 }
 
 func (c *canvas) wrap(y int, s string) {
+	s = tr(s)
 	line := ""
 	f := c.face(15, false)
 	for _, word := range strings.Fields(s) {

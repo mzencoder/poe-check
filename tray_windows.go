@@ -49,7 +49,7 @@ func trayNotify(op uintptr) bool {
 	d.size = uint32(unsafe.Sizeof(d))
 	tip := appTitle + " · " + screen.dpsLabel()
 	if screen.updateReady {
-		tip += " · Доступно обновление"
+		tip += tr(" · Доступно обновление")
 	}
 	copy(d.tip[:], utf16.Encode([]rune(tip)))
 	ok, _, _ := shellNotify.Call(op, uintptr(unsafe.Pointer(&d)))
@@ -114,8 +114,8 @@ func trayMenu() {
 	tray.menu = true
 	defer func() { destroyMenu.Call(menu); tray.menu = false }()
 	item := func(id uintptr, label string) { appendMenu.Call(menu, 0, id, uintptr(unsafe.Pointer(wide(label)))) }
-	item(1, "Открыть Divine DPS")
-	item(2, "Затраты")
+	item(1, tr("Открыть Divine DPS"))
+	item(2, tr("История крафта"))
 	label := "Проверить обновления"
 	if screen.updateReady {
 		label = "Установить обновление"
@@ -123,9 +123,9 @@ func trayMenu() {
 	if screen.portable && !screen.updateReady {
 		label = "Установить Divine DPS…"
 	}
-	item(3, label)
+	item(3, tr(label))
 	appendMenu.Call(menu, 0x800, 0, 0)
-	item(4, "Выход")
+	item(4, tr("Выход"))
 	var pt winPoint
 	getCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	setForegroundWindow.Call(mainWindow)
@@ -135,14 +135,11 @@ func trayMenu() {
 	case 1:
 		restorePanel()
 	case 2:
-		screen.settings = false
-		screen.trackingPage = true
+		act("craft")
 		restorePanel()
 	case 3:
+		act("settings")
 		restorePanel()
-		if !screen.settings {
-			act("settings")
-		}
 		perform("updates")
 	case 4:
 		postMessage.Call(mainWindow, wmExit, 0, 0)

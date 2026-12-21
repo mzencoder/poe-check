@@ -3,27 +3,33 @@ package main
 import (
 	"fmt"
 	"image"
+	"image/draw"
 	"strings"
 	"time"
 )
 
 const (
-	panelWidth  = 444
-	panelHeight = 524
-	bg          = 0x11161f
-	raised      = 0x1b2330
-	rule        = 0x303b4a
-	white       = 0xf6f6f7
-	light       = 0xd4dce6
-	muted       = 0xa2b1c2
-	gold        = 0xf5c679
-	mint        = 0x70e2c0
-	coral       = 0xff9d94
-	defaultGoal = 80
+	sidebarWidth = 202
+	mainWidth    = sidebarWidth + panelWidth
+	panelWidth   = 444
+	panelHeight  = 524
+	bg           = 0x121820
+	raised       = 0x1d2733
+	rule         = 0x344354
+	white        = 0xf6f6f7
+	light        = 0xd4dce6
+	muted        = 0xa2b1c2
+	gold         = 0xf1bd82
+	mint         = 0x75d4bc
+	coral        = 0xff9d94
+	defaultGoal  = 80
 )
 
 type panelState struct {
+	appearance
+	pigPage                    bool
 	ele, updateReady, portable bool
+	altCheck, editing          bool
 	result                     report
 	tracker                    *tracker
 	trackingPage               bool
@@ -58,18 +64,28 @@ func act(action string) {
 		screen.goal = max(50, screen.goal-1)
 	case "more":
 		screen.goal = min(100, screen.goal+1)
-	case "settings":
-		screen.settings = true
-		screen.edit = editThreshold(screen.threshold)
+	case "settings", "craft", "calculator", "pig":
+		screen.pigPage = action == "pig"
+		screen.settings, screen.trackingPage = action == "settings" || screen.pigPage, action == "craft"
+		screen.editing = false
+		if screen.edit.text == "" {
+			screen.edit = editThreshold(screen.threshold)
+		}
+	case "plain", "alt":
+		screen.altCheck = action == "alt"
 	case "cancel":
-		screen.settings = false
+		screen.edit = editThreshold(screen.threshold)
+		screen.editing = false
 	case "field":
 		screen.edit.selected = true
+		screen.editing = true
 	case "reset":
 		screen.edit = editThreshold(defaultThreshold)
 	case "raise":
+		screen.editing = true
 		screen.edit.step(10)
 	case "lower":
+		screen.editing = true
 		screen.edit.step(-10)
 	}
 }
@@ -84,28 +100,6 @@ var windowControls = []control{
 }
 var goalControls = []control{{"less", 278, 399, 36, 36}, {"more", 370, 399, 36, 36}}
 var modeControls = []control{{"phys", 144, 11, 50, 28}, {"ele", 194, 11, 50, 28}}
-var settingsButton = control{"settings", 251, 10, 94, 30}
-
-const homeHeight = 184
-const updateHeight = 56
-
-// Drawing and hit testing use the same positions, even when a download
-// completes with a button held down. Existing buttons keep their positions.
-func (p panelState) contentHeight() int {
-	if p.settings || p.trackingPage {
-		return panelHeight
-	}
-	if p.result.now.aps == 0 && p.result.reason == "" {
-		return homeHeight
-	}
-	if p.result.reason != "" {
-		return 368
-	}
-	if !p.result.rangeAt20(p.kind()).variable() {
-		return 400
-	}
-	return panelHeight
-}
 
 func (p panelState) height(overlay bool) int {
 	if overlay {
@@ -123,52 +117,71 @@ func (p panelState) height(overlay bool) int {
 		}
 		return h
 	}
-	h := p.contentHeight()
-	if p.updateReady && !p.settings && !p.trackingPage {
-		h += updateHeight
-	}
-	return h
-}
-func (p panelState) footer() (control, control, control) {
-	y := p.contentHeight() - 62
-	return control{"paste", 24, y, 230, 42}, control{"craft", 264, y, 156, 42}, control{"install", 291, y + 56, 129, 38}
+	return panelHeight
 }
 
-func (p panelState) mainControls() []control {
-	paste, craft, install := p.footer()
-	buttons := []control{settingsButton, paste, craft, modeControls[0], modeControls[1]}
-	if p.updateReady {
-		buttons = append(buttons, install)
-	}
-	if p.result.reason == "" && p.result.rangeAt20(p.kind()).variable() {
-		buttons = append(buttons, goalControls...)
-	}
-	return buttons
-}
-
-func hitTest(x, y int) string {
-	active := screen.mainControls()
-	if screen.settings {
-		active = settingsControls
-	} else if screen.trackingPage && screen.tracker != nil {
-		active = screen.tracker.controls()
-	}
-	for _, group := range [][]control{windowControls, active} {
-		for _, b := range group {
-			if x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h {
-				return b.id
-			}
+func controlsAt(controls []control, x, y int) string {
+	for _, b := range controls {
+		if x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h {
+			return b.id
 		}
+	}
+	return ""
+}
+func hitTest(x, y int) string {
+	if x < sidebarWidth {
+		return controlsAt(sidebarControls(), x, y)
+	}
+	x -= sidebarWidth
+	if id := controlsAt(windowControls, x, y); id != "" {
+		return id
+	}
+	if screen.trackingPage && screen.tracker != nil {
+		return controlsAt(screen.tracker.controls(), x, y)
+	}
+	if screen.settings {
+		buttons := settingsControls
+		if screen.pigPage {
+			buttons = pigControls
+		}
+		id := controlsAt(buttons, x, y)
+		if id == "save" && screen.edit.text == editThreshold(screen.threshold).text {
+			return ""
+		}
+		return id
+	}
+	if id := controlsAt(modeControls, x, y); id != "" {
+		return id
+	}
+	if screen.result.reason == "" && screen.result.rangeAt20(screen.kind()).variable() {
+		return controlsAt(goalControls, x, y)
 	}
 	return ""
 }
 
 func render(scale float64, overlay bool, hover string) *image.RGBA {
+	if overlay {
+		return renderPage(scale, true, hover)
+	}
+	c := newCanvas(mainWidth, panelHeight, scale)
+	c.box(0, 0, mainWidth, panelHeight, 16, 0x444c57)
+	c.box(1, 1, mainWidth-2, panelHeight-2, 15, 0x161e2a)
+	page := renderPage(scale, false, hover)
+	x := c.Bounds().Dx() - page.Bounds().Dx()
+	draw.Draw(c.RGBA, page.Bounds().Add(image.Pt(x, 0)), page, image.Point{}, draw.Over)
+	c.box(sidebarWidth, 1, 1, panelHeight-2, 0, rule)
+	c.sidebar(hover)
+	return c.RGBA
+}
+
+func renderPage(scale float64, overlay bool, hover string) *image.RGBA {
 	h := screen.height(overlay)
 	c := newCanvas(panelWidth, h, scale)
 	c.box(0, 0, panelWidth, h, 17, 0x444c57)
 	c.box(1, 1, panelWidth-2, h-2, 16, bg)
-	if overlay || !screen.settings {
+	if !overlay {
+		c.box(0, 1, 22, h-2, 0, bg)
+	} else {
 		c.divineOrb(9, 7, 36)
 		c.text(46, 25, 94, 16, true, white, left, "Divine DPS")
 	}
@@ -181,18 +194,23 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 			case screen.tracker.choice != nil:
 				title, ink = "НУЖЕН ВЫБОР", gold
 			case screen.tracker.focus.id != 0:
-				title = fmt.Sprintf("КРАФТ #%d", screen.tracker.focus.id)
+				title = fmt.Sprintf(tr("КРАФТ #%d"), screen.tracker.focus.id)
 			case screen.tracker.focus.base != nil:
 				title = "НОВЫЙ КРАФТ"
 			}
 			c.text(201, 25, 218, 13, true, ink, right, title)
 		}
 	} else {
-		if !screen.settings {
-			if !screen.trackingPage {
-				c.modeSwitch(hover)
-			}
-			c.button(settingsButton, "Настройки", hover, 14)
+		switch {
+		case screen.trackingPage:
+			c.text(24, 25, 300, 18, true, white, left, "История крафта")
+		case screen.pigPage:
+			c.text(24, 25, 300, 18, true, white, left, "Свинка")
+		case screen.settings:
+			c.text(24, 25, 300, 18, true, white, left, "Настройки")
+		default:
+			c.text(24, 25, 118, 17, true, white, left, "Расчёт DPS")
+			c.modeSwitch(hover)
 		}
 		if hover == "minimize" {
 			c.box(350, 8, 38, 34, 6, rule)
@@ -203,8 +221,12 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 		c.box(363, 25, 12, 2, 0, light)
 		c.poly(light, 402, 20, 404, 18, 416, 30, 414, 32)
 		c.poly(light, 414, 18, 416, 20, 404, 32, 402, 30)
-		if screen.settings {
-			c.settingsPage(hover)
+		if screen.settings && !screen.trackingPage {
+			if screen.pigPage {
+				c.pigPage(hover)
+			} else {
+				c.settingsPage(hover)
+			}
 			return c.RGBA
 		}
 	}
@@ -228,37 +250,19 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 	if overlay {
 		if screen.receipt != "" {
 			c.box(24, h-44, 396, 1, 0, rule)
-			c.text(24, h-23, 396, 14, true, mint, center, screen.receipt)
-		}
-	} else {
-		paste, craft, install := screen.footer()
-		c.button(paste, "Вставить  Ctrl+V", hover, 15)
-		c.button(craft, "Затраты", hover, 15)
-		if recording {
-			c.box(craft.x+20, craft.y+18, 7, 7, 3, mint)
-		}
-		if screen.updateReady {
-			c.box(24, install.y-9, 396, 1, 0, rule)
-			c.text(24, install.y+19, 258, 15, true, mint, left, screen.updateStatus)
-			c.button(install, "Установить", hover, 14)
+			c.text(24, h-23, 396, 14, true, mint, center, statusText(screen.receipt))
 		}
 	}
 	return c.RGBA
 }
-
 func (c *canvas) welcome() {
-	c.text(24, 87, 255, 17, true, white, left, "Оружие в PoE 2")
-	c.box(296, 70, 62, 34, 6, raised)
-	c.text(296, 87, 62, 16, true, gold, center, "Ctrl")
-	c.text(358, 87, 24, 16, false, muted, center, "+")
-	c.box(382, 70, 38, 34, 6, raised)
-	c.text(382, 87, 38, 16, true, gold, center, "C")
+	c.text(24, 239, 396, 21, true, white, center, "Нет результата")
+	c.text(24, 276, 396, 16, false, gold, center, screen.checkKey()+tr(" в Path of Exile 2"))
 }
-
 func (c *canvas) failure(r report) {
-	c.text(24, 94, 396, 21, true, gold, center, r.name)
+	c.rawText(24, 94, 396, 21, true, gold, center, r.name)
 	if r.now.aps != 0 {
-		c.text(24, 133, 396, 19, true, white, center, fmt.Sprintf("При качестве %d%% · %s "+screen.dpsLabel(), r.quality, display(r.now.dps(screen.kind()))))
+		c.text(24, 133, 396, 19, true, white, center, fmt.Sprintf(tr("При качестве %d%% · %s ")+screen.dpsLabel(), r.quality, display(r.now.dps(screen.kind()))))
 		c.damageBreakdown(r.now, 174)
 	}
 	y := 221
@@ -279,9 +283,9 @@ func (d dpsRange) label() string {
 		p--
 	}
 	if p%10 == 0 {
-		return fmt.Sprintf("Ролл %d%%", p/10)
+		return fmt.Sprintf(tr("Ролл %d%%"), p/10)
 	}
-	return fmt.Sprintf("Ролл %d.%d%%", p/10, p%10)
+	return fmt.Sprintf(tr("Ролл %d.%d%%"), p/10, p%10)
 }
 
 // Use the very same stats as the headline. Only the fallback screen
@@ -292,7 +296,7 @@ func (c *canvas) damageBreakdown(s stats, y int) {
 	if screen.ele {
 		secondary, ice = physical, gold
 	}
-	label := screen.label("Стих.", "Физ.")
+	label := screen.label(tr("Стих."), tr("Физ."))
 	if s.dps(chaos) > 0 {
 		for i, part := range []struct {
 			label string
@@ -314,27 +318,27 @@ func (c *canvas) damageBreakdown(s stats, y int) {
 
 func (c *canvas) results(r report, overlay bool, hover string) {
 	if screen.ele {
-		c.text(24, 74, 214, 21, true, gold, left, r.name)
-		c.text(238, 74, 182, 13, false, muted, right, "Огонь + холод + молния")
+		c.rawText(24, 74, 214, 21, true, gold, left, r.name)
+		c.text(238, 74, 182, 13, false, muted, right, tr("Огонь + холод + молния"))
 	} else if r.quality != 20 {
-		c.text(24, 74, 214, 21, true, gold, left, r.name)
-		c.text(238, 74, 182, 13, false, muted, right, fmt.Sprintf("При %d%% · %s "+screen.dpsLabel(), r.quality, display(r.now.dps(screen.kind()))))
+		c.rawText(24, 74, 214, 21, true, gold, left, r.name)
+		c.text(238, 74, 182, 13, false, muted, right, fmt.Sprintf(tr("При %d%% · %s ")+screen.dpsLabel(), r.quality, display(r.now.dps(screen.kind()))))
 	} else {
-		c.text(24, 74, 396, 21, true, gold, left, r.name)
+		c.rawText(24, 74, 396, 21, true, gold, left, r.name)
 	}
 	info := []string{}
 	if !overlay && screen.tracker != nil && screen.tracker.enabled {
-		info = append(info, "Учёт")
+		info = append(info, tr("Учёт"))
 	}
 	if r.base != "" {
 		info = append(info, r.base)
 	}
-	bonus := "Без рун"
+	bonus := tr("Без рун")
 	if r.runes {
-		bonus = "Руны учтены"
+		bonus = tr("Руны учтены")
 	}
 	if r.runePhys > 0 {
-		bonus = fmt.Sprintf("Руны +%d%% физ. урона", r.runePhys)
+		bonus = fmt.Sprintf(tr("Руны +%d%% физ. урона"), r.runePhys)
 	}
 	info = append(info, bonus)
 	c.text(24, 97, 396, 14, false, muted, left, strings.Join(info, "   ·   "))
@@ -367,9 +371,9 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 		c.text(24, 229, 396, 15, false, muted, center, "Минимум и максимум совпадают")
 	}
 	if !d.variable() {
-		text := "Divine Orb не изменит " + screen.dpsLabel()
+		text := tr("Divine Orb не изменит ") + screen.dpsLabel()
 		if d.hi == 0 {
-			text = screen.label("Нет физического урона", "Нет стихийного урона")
+			text = screen.label(tr("Нет физического урона"), tr("Нет стихийного урона"))
 		}
 		c.text(24, 290, 396, 17, true, white, center, text)
 		return
@@ -377,20 +381,20 @@ func (c *canvas) results(r report, overlay bool, hover string) {
 	c.oddsPanel(screen.selectedOdds(r), d, screen.goal)
 	target := d.target(screen.goal)
 	// Match the delta to the two displayed values, rounded to hundredths.
-	hint := "До цели " + display(max(0, (target+1)/2-(now+1)/2)*2) + " DPS"
+	hint := tr("До цели ") + display(max(0, (target+1)/2-(now+1)/2)*2) + " DPS"
 	hue := light
 	if now >= target {
 		hint = "Цель достигнута"
 		hue = mint
 	}
 	if now == hi {
-		hint = "Максимальный " + screen.dpsLabel()
+		hint = tr("Максимальный ") + screen.dpsLabel()
 		hue = mint
 	}
-	c.text(26, 405, 242, 16, true, white, left, "Цель "+display(target)+" "+screen.dpsLabel())
+	c.text(26, 405, 242, 16, true, white, left, tr("Цель ")+display(target)+" "+screen.dpsLabel())
 	c.text(26, 429, 242, 14, false, hue, left, hint)
 	if overlay {
-		c.text(268, 417, 150, 16, true, gold, right, fmt.Sprintf("Цель %d%%", screen.goal))
+		c.text(268, 417, 150, 16, true, gold, right, fmt.Sprintf(tr("Цель %d%%"), screen.goal))
 	} else {
 		for _, b := range goalControls {
 			bgColor := raised

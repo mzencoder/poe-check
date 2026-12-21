@@ -51,6 +51,10 @@ func enableDPI() {
 // All positions are signed physical pixels on the virtual desktop. In
 // particular, the monitor to the left of the primary has negative X.
 func panelArea(hwnd uintptr) (winRect, float64) {
+	width := panelWidth
+	if hwnd != 0 && hwnd == mainWindow {
+		width = mainWidth
+	}
 	monitor, _, _ := monitorFromWindow.Call(hwnd, 2) // MONITOR_DEFAULTTONEAREST
 	var info struct {
 		size         uint32
@@ -59,14 +63,14 @@ func panelArea(hwnd uintptr) (winRect, float64) {
 	}
 	info.size = uint32(unsafe.Sizeof(info))
 	if ok, _, _ := getMonitorInfo.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
-		return winRect{0, 0, panelWidth, panelHeight}, 1
+		return winRect{0, 0, int32(width), panelHeight}, 1
 	}
 	var dpiX, dpiY uint32
 	if hr, _, _ := getMonitorDPI.Call(monitor, 0, uintptr(unsafe.Pointer(&dpiX)), uintptr(unsafe.Pointer(&dpiY))); hr != 0 || dpiX == 0 {
 		dpiX = 96
 	}
 	w := info.work
-	scale := min(float64(dpiX)/96, float64(w.right-w.left-20)/panelWidth, float64(w.bottom-w.top-20)/float64(max(panelHeight, screen.height(false))))
+	scale := min(float64(dpiX)/96, float64(w.right-w.left-20)/float64(width), float64(w.bottom-w.top-20)/panelHeight)
 	return w, max(0.25, scale)
 }
 

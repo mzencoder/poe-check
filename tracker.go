@@ -276,7 +276,7 @@ func (t *tracker) bind(raw string, p gameSlot, now time.Time) {
 	t.cancelMove()
 	t.title, t.info = "Нет привязки", "Скопируй оружие или стопку с количеством."
 	if t.book == nil || !t.enabled {
-		t.info = "Открой «Затраты» и включи учёт."
+		t.info = "Открой «История крафта» и включи учёт."
 		return
 	}
 	if !p.valid() {
@@ -290,7 +290,7 @@ func (t *tracker) bind(raw string, p gameSlot, now time.Time) {
 	existing := t.findMark(p)
 	if name, n, ok := market.ReadStack(raw); ok {
 		if existing != nil && !existing.stack() && !t.auto {
-			t.info = "Здесь есть траты. Проверь «Затраты»."
+			t.info = "Здесь есть траты. Проверь «История крафта»."
 			return
 		}
 		t.title = name
@@ -436,7 +436,7 @@ func (t *tracker) click(p gameSlot, right, shift bool, now time.Time) bool {
 func money(n int64) string {
 	s := strconv.FormatInt(n/ledger.Scale, 10)
 	if fraction := n % ledger.Scale; fraction != 0 {
-		s += "," + strings.TrimRight(fmt.Sprintf("%06d", fraction), "0")
+		s += decimal(".") + strings.TrimRight(fmt.Sprintf("%06d", fraction), "0")
 	}
 	return s + " D"
 }
@@ -452,7 +452,7 @@ func cost(i ledger.Item) (int64, bool, bool) {
 
 func shownCost(n int64, missing, estimated bool) string {
 	if missing && n == 0 {
-		return "нет цены"
+		return tr("нет цены")
 	}
 	// Keep the full unit price in the journal and editor. Round only
 	// after summing, so small currencies remain visible in totals.

@@ -57,19 +57,20 @@ func TestCelebration(t *testing.T) {
 func TestSingleShortGrunt(t *testing.T) {
 	// Check the actual playback duration of the bundled 16-bit mono PCM.
 	le := binary.LittleEndian
-	w := gruntWAV
-	if len(w) < 44 || string(w[:4]) != "RIFF" || string(w[8:16]) != "WAVEfmt " ||
-		le.Uint16(w[20:]) != 1 || le.Uint16(w[22:]) != 1 || le.Uint16(w[34:]) != 16 ||
-		string(w[36:40]) != "data" || int(le.Uint32(w[40:])) != len(w)-44 {
-		t.Fatal("expected a mono PCM WAV")
-	}
-	rate := le.Uint32(w[24:])
-	if rate != 22050 || (len(w)-44)%2 != 0 {
-		t.Fatal("unexpected grunt format")
-	}
-	duration := float64(len(w)-44) / (2 * float64(rate))
-	if duration <= 0 || duration > 1 {
-		t.Fatalf("grunt lasts %.3f seconds", duration)
+	for _, w := range soundClips {
+		if len(w) < 44 || string(w[:4]) != "RIFF" || string(w[8:16]) != "WAVEfmt " ||
+			le.Uint16(w[20:]) != 1 || le.Uint16(w[22:]) != 1 || le.Uint16(w[34:]) != 16 ||
+			string(w[36:40]) != "data" || int(le.Uint32(w[40:])) != len(w)-44 {
+			t.Fatal("expected a mono PCM WAV")
+		}
+		rate := le.Uint32(w[24:])
+		if rate != 22050 || (len(w)-44)%2 != 0 {
+			t.Fatal("unexpected grunt format")
+		}
+		duration := float64(len(w)-44) / (2 * float64(rate))
+		if duration <= 0 || duration > 1 {
+			t.Fatalf("grunt lasts %.3f seconds", duration)
+		}
 	}
 }
 

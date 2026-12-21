@@ -34,7 +34,7 @@ func TestIdentityPickAndPause(t *testing.T) {
 	if tr.choice == nil || tr.page != "choose" || len(tr.choice.candidates) != 6 || tr.pageCount() != 2 {
 		t.Fatalf("expected ambiguity, got %+v", tr.choice)
 	}
-	if got := hitTest(43, 185); got != "pick/1" {
+	if got := hitTest(sidebarWidth+43, 185); got != "pick/1" {
 		t.Fatal(got)
 	}
 	if os.Getenv("TRACKER_PREVIEWS") == "1" {
@@ -46,7 +46,7 @@ func TestIdentityPickAndPause(t *testing.T) {
 		t.Fatal("unresolved selection consumed a resource")
 	}
 	tr.action("next")
-	tr.action(hitTest(43, 185))
+	tr.action(hitTest(sidebarWidth+43, 185))
 	if tr.choice != nil || tr.focus.id != 6 || tr.page != "" {
 		t.Fatal("could not select on page two")
 	}
