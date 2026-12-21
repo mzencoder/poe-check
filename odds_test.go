@@ -124,3 +124,28 @@ func TestOddsBoundary(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestThreeAndFourPhysicalModifiers(t *testing.T) {
+	three := sample(t, "tempest-thirst")
+	// Replace the fixed fire prefix with a second variable physical percentage.
+	four := strings.NewReplacer(
+		"198-325", "313-514", "Fire Damage: 137-197 (fire)", "",
+		"Fractured Prefix Modifier", "Prefix Modifier", "Elemental, Fire", "Physical",
+		"Adds 137(123-143) to 197(187-216) Fire Damage", "100(90-110)% increased Physical Damage",
+	).Replace(three)
+	for _, tc := range []struct {
+		raw         string
+		mods, rolls int
+		total, hit  float64
+	}{
+		{three, 3, 4, 15660, 513},
+		{four, 4, 5, 328860, 6080},
+	} {
+		r := evaluate(tc.raw)
+		o := r.odds
+		if r.reason != "" || o.modCount != tc.mods || o.rollCount != tc.rolls ||
+			o.total != tc.total || o.reaches[80] != tc.hit || o.reaches[100] != 1 {
+			t.Fatalf("expected %d mods and %d rolls, got %+v (%s)", tc.mods, tc.rolls, o, r.reason)
+		}
+	}
+}

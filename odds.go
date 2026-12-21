@@ -11,6 +11,7 @@ type magnitudeRoll struct {
 // Only values affecting physical DPS matter. Keep counts unnormalized until the
 // end, so ordinary items can be checked against a brute force enumeration.
 type divineOdds struct {
+	modCount, rollCount        int // variable physical and speed modifiers and their independent rolls
 	total, better, worse, gain float64
 	reaches                    [101]float64 // position between minimum and maximum
 }
@@ -87,6 +88,16 @@ func divineDistribution(w weapon, b baseWeapon, d dpsRange) divineOdds {
 	for _, m := range w.mods {
 		if m.kind == physical || m.kind == speed {
 			mods = append(mods, m)
+			changed := false
+			for _, r := range [...]roll{m.value, m.upper} {
+				if r[minimum] != r[maximum] {
+					o.rollCount++
+					changed = true
+				}
+			}
+			if changed {
+				o.modCount++
+			}
 			if m.explicit && !m.unscalable {
 				scaled[m.kind] = true
 			}
@@ -99,8 +110,10 @@ func divineDistribution(w weapon, b baseWeapon, d dpsRange) divineOdds {
 		}
 	}
 	if len(rolls) > 16 {
-		return o
+		return divineOdds{}
 	}
+	o.modCount += len(rolls)
+	o.rollCount += len(rolls)
 	// Condition on each magnitude roll once for the WHOLE item, including
 	// fractured mods that can scale. The minimum slot is our working copy.
 	mags := maps.Clone(w.magnitudes)

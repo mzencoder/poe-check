@@ -48,10 +48,10 @@ func (c *canvas) oddsPanel(o divineOdds, d dpsRange, goal int) {
 	}
 	c.text(292, 273, 113, 22, true, gold, right, estimate)
 	tries := o.total / success
-	hint := "Оценка по диапазонам модов"
+	hint := fmt.Sprintf("Модов %d  ·  Бросков %d", o.modCount, o.rollCount)
 	if tries < 1000000 {
 		avg := strings.Replace(fmt.Sprintf("%.1f", tries), ".", ",", 1)
-		hint = "В среднем " + avg + " сферы на такой ролл"
+		hint += "  ·  В среднем " + avg + " Divine"
 	}
 	c.text(39, 296, 366, 14, false, muted, left, hint)
 	c.text(39, 323, 96, 14, false, light, left, "pDPS выше")

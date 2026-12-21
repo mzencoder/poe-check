@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"strings"
+	"time"
 )
 
 //go:embed testdata/tempest-thirst.txt
@@ -30,6 +31,11 @@ const (
 
 type panelState struct {
 	result       report
+	tracker      *tracker
+	trackingPage bool
+	bindingInfo  bool
+	receipt      string
+	receiptID    int64
 	demo         bool
 	highDemo     bool
 	goal         int
@@ -42,7 +48,13 @@ type panelState struct {
 var screen = panelState{goal: defaultGoal, threshold: defaultThreshold}
 
 func onClipboard(text string) {
+	screen.bindingInfo = false
+	screen.receipt = ""
+	screen.receiptID = 0
 	screen.result = evaluate(text)
+	if t := screen.tracker; t != nil && t.enabled && screen.result.now.aps > 0 {
+		t.observeOffer(text, time.Now())
+	}
 	screen.demo = false
 }
 
@@ -86,14 +98,16 @@ var windowControls = []control{
 }
 var controls = []control{
 	{"less", 278, 399, 36, 36}, {"more", 370, 399, 36, 36},
-	{"demo", 24, 462, 132, 42}, {"paste", 166, 462, 254, 42},
-	{"settings", 236, 10, 106, 30},
+	{"demo", 24, 462, 132, 42}, {"paste", 166, 462, 154, 42},
+	{"settings", 236, 10, 106, 30}, {"craft", 330, 462, 90, 42},
 }
 
 func hitTest(x, y int) string {
 	active := controls
 	if screen.settings {
 		active = settingsControls
+	} else if screen.trackingPage && screen.tracker != nil {
+		active = screen.tracker.controls()
 	}
 	for _, group := range [][]control{windowControls, active} {
 		for _, b := range group {
@@ -115,11 +129,28 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 	c.gem(21, 12, 26)
 	c.text(56, 25, 175, 17, true, white, left, "Divine DPS")
 	c.box(1, 50, 442, 1, 0, rule)
+	recording := screen.tracker != nil && screen.tracker.enabled
 	if overlay {
-		c.text(201, 25, 218, 13, true, muted, right, "PATH OF EXILE 2")
+		if recording {
+			title, ink := "УЧЁТ ВКЛЮЧЁН", mint
+			switch {
+			case screen.tracker.choice != nil:
+				title, ink = "НУЖЕН ВЫБОР", gold
+			case screen.tracker.focus.id != 0:
+				title = fmt.Sprintf("КРАФТ #%d", screen.tracker.focus.id)
+			case screen.tracker.focus.base != nil:
+				title = "НОВЫЙ КРАФТ"
+			}
+			c.text(201, 25, 218, 13, true, ink, right, title)
+		} else {
+			c.text(201, 25, 218, 13, true, muted, right, "PATH OF EXILE 2")
+		}
 	} else {
 		if !screen.settings {
-			if screen.demo {
+			if recording && !screen.trackingPage {
+				c.box(151, 12, 76, 26, 6, 0x163630)
+				c.text(151, 25, 76, 12, true, mint, center, "УЧЁТ")
+			} else if screen.demo && !screen.trackingPage {
 				c.box(151, 12, 76, 26, 6, 0x382f24)
 				c.text(151, 25, 76, 12, true, gold, center, "ПРИМЕР")
 			}
@@ -139,6 +170,14 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 			return c.RGBA
 		}
 	}
+	if overlay && screen.bindingInfo && screen.tracker != nil {
+		c.bindingResult(screen.tracker)
+		return c.RGBA
+	}
+	if !overlay && screen.trackingPage && screen.tracker != nil {
+		c.trackerPanel(screen.tracker, hover)
+		return c.RGBA
+	}
 	r := screen.result
 	switch {
 	case r.reason != "":
@@ -150,14 +189,19 @@ func render(scale float64, overlay bool, hover string) *image.RGBA {
 	}
 	if overlay {
 		c.box(24, 457, 396, 1, 0, rule)
-		c.text(24, 485, 396, 14, false, muted, center, "Клик вне окна закроет его    ·    Ctrl+C обновит")
+		if screen.receipt != "" {
+			c.text(24, 485, 396, 14, true, mint, center, screen.receipt)
+		} else {
+			c.text(24, 485, 396, 14, false, muted, center, "Клик вне окна закроет его    ·    Ctrl+C обновит")
+		}
 	} else {
 		example := "Пример"
 		if screen.demo && !screen.highDemo {
 			example = "Пример 1955"
 		}
 		c.button(controls[2], example, hover, 15)
-		c.button(controls[3], "Вставить    Ctrl+V", hover, 15)
+		c.button(controls[3], "Вставить  Ctrl+V", hover, 15)
+		c.button(controls[5], "Затраты", hover, 15)
 	}
 	return c.RGBA
 }
@@ -173,9 +217,9 @@ func (c *canvas) welcome() {
 	c.text(236, 298, 24, 17, false, muted, center, "+")
 	c.box(260, 277, 36, 42, 7, rule)
 	c.text(260, 298, 36, 18, true, gold, center, "C")
-	c.text(20, 380, 404, 14, false, light, center, "Окно можно свернуть. Результат появится в игре.")
-	c.text(20, 407, 404, 13, false, muted, center, "При копировании программа один раз читает текст")
-	c.text(20, 426, 404, 13, false, muted, center, "из буфера и считает DPS на этом компьютере.")
+	c.text(20, 376, 404, 16, true, mint, center, "Крафтишь несколько пушек?")
+	c.text(20, 404, 404, 14, false, light, center, "Для учёта открой «Затраты» → «Крафт мышью».")
+	c.text(20, 426, 404, 13, false, muted, center, "Крафти обычными кликами. Перед боем поставь на паузу.")
 }
 
 func (c *canvas) failure(r report) {

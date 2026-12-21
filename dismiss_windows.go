@@ -15,7 +15,9 @@ var (
 )
 
 func beginClickWatch(hwnd uintptr) {
-	listeningForClick = watchMouse(hwnd)
+	// Raw Input allows a single mouse target per process. While expense
+	// tracking is enabled, the main window already forwards these presses.
+	listeningForClick = craftWatch.enabled || watchMouse(hwnd)
 	if !listeningForClick {
 		// If Raw Input isn't available, look for new button presses only.
 		// A button already down when the popup opens must not dismiss it.
@@ -26,7 +28,9 @@ func beginClickWatch(hwnd uintptr) {
 
 func endClickWatch(hwnd uintptr) {
 	if listeningForClick {
-		watchMouse(0)
+		if !craftWatch.enabled {
+			watchMouse(0)
+		}
 		listeningForClick = false
 	} else {
 		killTimer.Call(hwnd, mousePollTimer)
@@ -57,8 +61,8 @@ func pollMouseClick() {
 	}
 }
 
-// Register only for the lifetime of the click-through result. RIDEV_INPUTSINK
-// leaves the game in the foreground and does not intercept its mouse events.
+// RIDEV_INPUTSINK leaves the game in the foreground and does not intercept
+// its mouse events. No mouse target is needed when both features are off.
 func watchMouse(target uintptr) bool {
 	device := struct {
 		page, usage uint16
@@ -72,12 +76,14 @@ func watchMouse(target uintptr) bool {
 	return ok != 0
 }
 
+type rawInputHeader struct {
+	kind, size    uint32
+	device, param uintptr
+}
+
 func mouseButtons(param uintptr) uint16 {
 	var raw struct {
-		header struct {
-			kind, size    uint32
-			device, param uintptr
-		}
+		header                        rawInputHeader
 		flags, padding, buttons, data uint16
 		_                             [4]uint32
 	}

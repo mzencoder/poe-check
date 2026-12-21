@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/draw"
@@ -38,9 +39,6 @@ func TestCelebration(t *testing.T) {
 	if r.celebrates(485) {
 		t.Error("invalid result triggered an effect")
 	}
-	if len(gruntWAV) < 44 || string(gruntWAV[:4]) != "RIFF" || string(gruntWAV[8:12]) != "WAVE" || len(gruntWAV) > 44100 {
-		t.Error("expected a short PCM grunt")
-	}
 	if frame := celebrationFrame(1, .35); frame.RGBAAt(panelWidth/2, 80).A < 220 {
 		t.Fatal("missing pig")
 	}
@@ -53,6 +51,25 @@ func TestCelebration(t *testing.T) {
 	act("demo")
 	if screen.result.celebrates(defaultThreshold) {
 		t.Fatal("expected ordinary example again")
+	}
+}
+
+func TestSingleShortGrunt(t *testing.T) {
+	// Check the actual playback duration of the bundled 16-bit mono PCM.
+	le := binary.LittleEndian
+	w := gruntWAV
+	if len(w) < 44 || string(w[:4]) != "RIFF" || string(w[8:16]) != "WAVEfmt " ||
+		le.Uint16(w[20:]) != 1 || le.Uint16(w[22:]) != 1 || le.Uint16(w[34:]) != 16 ||
+		string(w[36:40]) != "data" || int(le.Uint32(w[40:])) != len(w)-44 {
+		t.Fatal("expected a mono PCM WAV")
+	}
+	rate := le.Uint32(w[24:])
+	if rate != 22050 || (len(w)-44)%2 != 0 {
+		t.Fatal("unexpected grunt format")
+	}
+	duration := float64(len(w)-44) / (2 * float64(rate))
+	if duration <= 0 || duration > 1 {
+		t.Fatalf("grunt lasts %.3f seconds", duration)
 	}
 }
 

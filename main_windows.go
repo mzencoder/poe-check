@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -71,6 +72,7 @@ var (
 	// All mutable UI state is confined to the thread running the message loop.
 	mainWindow, overlayWindow uintptr
 	mainScale                 = 1.0
+	overlayScale              = 1.0
 	wasMinimized              bool
 	hovered, pressed          string
 	listener                  copyListener
@@ -96,6 +98,7 @@ func main() {
 	}
 
 	screen.threshold = loadThreshold()
+	screen.tracker = loadTracker()
 	if err := registerPanelClass(); err != nil {
 		message(fmt.Sprint("Не удалось зарегистрировать окно. ", err))
 		return
@@ -205,9 +208,12 @@ func showOverlay(game uintptr) {
 	// Keep the old result until the replacement has been copied and drawn.
 	closeOverlay()
 	overlayWindow = next
+	overlayScale = scale
 	beginClickWatch(overlayWindow)
 	showWindow.Call(overlayWindow, 4) // SW_SHOWNOACTIVATE
-	startCelebration(overlayWindow)
+	if !screen.bindingInfo {
+		startCelebration(overlayWindow)
+	}
 }
 
 func closeOverlay() {
@@ -221,7 +227,7 @@ func closeOverlay() {
 
 func perform(action string) {
 	newResult := action == "demo" || action == "paste"
-	if newResult || action == "settings" {
+	if newResult || action == "settings" || action == "craft" {
 		stopCelebration()
 	}
 	switch action {
@@ -235,6 +241,8 @@ func perform(action string) {
 		return
 	case "paste":
 		onClipboard(readClipboard(0, 0))
+	case "craft":
+		screen.trackingPage = true
 	case "updates":
 		checkUpdate()
 	case "save":
@@ -248,7 +256,11 @@ func perform(action string) {
 		}
 		screen.threshold, screen.settings = v, false
 	default:
-		act(action)
+		if screen.trackingPage && !screen.settings && action != "settings" {
+			trackerAction(action)
+		} else {
+			act(action)
+		}
 	}
 	redrawMain()
 	if newResult {
@@ -308,6 +320,7 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	if hwnd == mainWindow {
 		switch msg {
 		case wmDestroy:
+			watchCraftClicks(false)
 			closeOverlay()
 			removeClipboardListener.Call(hwnd)
 			postQuitMessage.Call(0)
@@ -367,6 +380,29 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 				}
 				return 0
 			}
+			if screen.trackingPage {
+				t := screen.tracker
+				switch wparam {
+				case 0x1B:
+					if t.page == "" {
+						perform("back")
+					} else {
+						perform("return")
+					}
+				case 0x0D:
+					if t.editing() && lparam&(1<<30) == 0 {
+						perform("commit")
+					}
+				case 9:
+					t.nextField()
+					redrawMain()
+				case 'V':
+					if keyHeld(0x11) && lparam&(1<<30) == 0 {
+						perform("pasteField")
+					}
+				}
+				return 0
+			}
 			if wparam == 'V' && lparam&(1<<30) == 0 && keyHeld(0x11) {
 				perform("paste")
 				return 0
@@ -377,9 +413,25 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 				redrawMain()
 				return 0
 			}
+			if screen.trackingPage {
+				screen.tracker.input(rune(wparam))
+				redrawMain()
+				return 0
+			}
 		case wmInput, wmClipboardUpdate:
-			listener.event(msg, lparam)
+			if msg != wmInput || !craftRawInput(lparam) {
+				listener.event(msg, lparam)
+			}
 			// WM_INPUT must also reach DefWindowProc for cleanup.
+		case wmMarket:
+			select {
+			case result := <-marketResult:
+				screen.tracker.receive(result, time.Now())
+				refreshReceipt()
+				redrawMain()
+			default:
+			}
+			return 0
 		case wmUpdateResult:
 			receiveUpdate()
 			return 0

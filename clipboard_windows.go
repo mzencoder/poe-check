@@ -15,6 +15,7 @@ var (
 	getForegroundWindow     = user32.NewProc("GetForegroundWindow")
 	getWindowText           = user32.NewProc("GetWindowTextW")
 	getMessageTime          = user32.NewProc("GetMessageTime")
+	peekMessage             = user32.NewProc("PeekMessageW")
 	getWindowPID            = user32.NewProc("GetWindowThreadProcessId")
 	getClipboardOwner       = user32.NewProc("GetClipboardOwner")
 	getClipboardSequence    = user32.NewProc("GetClipboardSequenceNumber")
@@ -25,6 +26,7 @@ var (
 	globalLock              = kernel32.NewProc("GlobalLock")
 	globalUnlock            = kernel32.NewProc("GlobalUnlock")
 	moveMemory              = kernel32.NewProc("RtlMoveMemory")
+	copyUnavailable         bool
 )
 
 func gameWindow() uintptr {
@@ -45,6 +47,7 @@ func keyHeld(key uintptr) bool {
 }
 
 func startListening(hwnd uintptr) error {
+	copyUnavailable = true
 	// Raw Input observes physical presses without intercepting the game's
 	// shortcuts. RegisterHotKey would take Ctrl+C away from the game.
 	dev := struct {
@@ -58,6 +61,7 @@ func startListening(hwnd uintptr) error {
 	if ok, _, err := addClipboardListener.Call(hwnd); ok == 0 {
 		return err
 	}
+	copyUnavailable = false
 	return nil
 }
 
@@ -66,10 +70,95 @@ type copyEvent struct {
 	tick   uint32
 }
 
+type copyMode uint8
+
+const (
+	noCopy copyMode = iota
+	dpsCopy
+	craftCopy
+)
+
+type copyPress struct {
+	copyEvent
+	mode copyMode
+	slot gameSlot
+}
+
 type copyListener struct {
-	cDown         bool
-	press, change copyEvent
-	sequence      uintptr
+	window             uintptr
+	held               [4]bool // VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU
+	cDown              bool
+	deferred           bool
+	press              copyPress
+	change             copyEvent
+	sequence, consumed uintptr
+}
+
+// Use the physical modifier transitions in queue order. Sampling Alt when the
+// clipboard changes loses a quick release, or sees Alt from the next copy.
+func (c *copyListener) key(event copyEvent, key, flags uint16) bool {
+	down := flags&1 == 0     // RI_KEY_BREAK
+	side := (flags >> 1) & 1 // RI_KEY_E0 distinguishes the right modifier
+	switch key {
+	case 0x11: // VK_CONTROL
+		key = 0xA2 + side
+	case 0x12: // VK_MENU
+		key = 0xA4 + side
+	}
+	if key >= 0xA2 && key <= 0xA5 {
+		c.held[key-0xA2] = down
+		return false
+	}
+	if key != 'C' || c.cDown == down {
+		return false
+	}
+	c.cDown = down
+	if !down {
+		return false
+	}
+	c.press = copyPress{}
+	if c.held[0] || c.held[1] {
+		c.press = copyPress{copyEvent: event, mode: dpsCopy}
+		if c.held[2] || c.held[3] {
+			c.press.mode = craftCopy
+		}
+		// Marking a stack can start tracking. Ordinary DPS checks only
+		// need the C-down position when tracking is already active.
+		return c.press.mode == craftCopy || craftWatch.enabled
+	}
+	return false
+}
+
+// A newer Ctrl+C may already be queued behind a posted clipboard notification.
+// Let both queues drain before pairing the latest press with the latest copy.
+func pendingCopyMessage() bool {
+	var msg struct {
+		window         uintptr
+		id             uint32
+		wparam, lparam uintptr
+		tick           uint32
+		point          winPoint
+		private        uint32
+	}
+	for _, id := range [...]uintptr{wmInput, wmClipboardUpdate} {
+		if ok, _, _ := peekMessage.Call(uintptr(unsafe.Pointer(&msg)), mainWindow, id, id, 0); ok != 0 { // PM_NOREMOVE
+			return true
+		}
+	}
+	return false
+}
+
+func (c *copyListener) focus(game uintptr) {
+	if game != c.window {
+		*c = copyListener{window: game, consumed: c.consumed}
+		craftFocusChanged(game)
+		if game != 0 {
+			// A modifier may already be held when the game receives focus.
+			for i := range c.held {
+				c.held[i] = keyHeld(0xA2 + uintptr(i))
+			}
+		}
+	}
 }
 
 // Posted clipboard notifications can arrive ahead of the raw input message.
@@ -78,54 +167,79 @@ type copyListener struct {
 func (c *copyListener) event(msg uint32, param uintptr) {
 	stamp, _, _ := getMessageTime.Call()
 	game := gameWindow()
+	c.focus(game)
 	if game == 0 {
-		*c = copyListener{}
 		return
 	}
 	event := copyEvent{game, uint32(stamp)}
 	if msg == wmInput {
 		var raw struct {
-			header struct {
-				kind, size    uint32
-				device, param uintptr
-			}
+			header                     rawInputHeader
 			code, flags, reserved, key uint16
 			message, extra             uint32
 			_                          [8]byte // room for the full RAWINPUT union
 		}
 		size := uint32(unsafe.Sizeof(raw))
 		n, _, _ := getRawInput.Call(param, 0x10000003, uintptr(unsafe.Pointer(&raw)), uintptr(unsafe.Pointer(&size)), unsafe.Sizeof(raw.header))
-		if uint32(n) == ^uint32(0) || raw.header.kind != 1 || raw.key != 'C' {
-			return
+		if uint32(n) != ^uint32(0) && raw.header.kind == 1 {
+			if c.key(event, raw.key, raw.flags) {
+				c.press.slot = slotAt(game, clickPosition())
+			}
+			craftKey(raw.key, raw.code, raw.flags)
 		}
-		wasDown := c.cDown
-		c.cDown = raw.flags&1 == 0                 // RI_KEY_BREAK
-		if wasDown || !c.cDown || !keyHeld(0x11) { // VK_CONTROL, with or without Alt
-			return
-		}
-		c.press = event
 	} else {
 		c.change = event
 		c.sequence, _, _ = getClipboardSequence.Call()
 	}
-	if !c.consume(game) {
+	c.finishCopy(game, false)
+}
+
+func (c *copyListener) finishCopy(game uintptr, beforeClick bool) {
+	c.deferred = c.paired(game) && !beforeClick && pendingCopyMessage()
+	slot := c.press.slot
+	mode := c.consume(game, c.deferred)
+	if mode == noCopy {
 		return
 	}
 	if text := readClipboard(game, c.sequence); text != "" && gameWindow() == game {
-		onClipboard(text)
+		if mode == craftCopy {
+			wasEnabled, down, held := craftWatch.enabled, c.cDown, c.held
+			if wasEnabled {
+				cancelSelection()
+			}
+			onCraftClipboard(text, slot)
+			if !wasEnabled && craftWatch.enabled && c.window == game {
+				// Enabling the mouse subscription clears stale copy events.
+				// Preserve this key's state until its physical release so
+				// auto-repeat cannot bind the same stack twice.
+				c.cDown, c.held = down, held
+			}
+		} else {
+			onClipboard(text)
+			if craftWatch.enabled {
+				onTrackedResult(text, slot)
+			}
+		}
 		showOverlay(game)
 		redrawMain()
 	}
 }
 
 // Unsigned subtraction accommodates GetMessageTime wrapping every 49 days.
+func (c *copyListener) paired(game uintptr) bool {
+	return game != 0 && c.press.window == game && c.change.window == game &&
+		c.sequence != 0 && c.sequence != c.consumed && c.change.tick-c.press.tick <= 1000
+}
+
 // Clear both events before opening the clipboard, even if the read fails.
-func (c *copyListener) consume(game uintptr) bool {
-	if game == 0 || c.press.window != game || c.change.window != game || c.change.tick-c.press.tick > 1000 {
-		return false
+func (c *copyListener) consume(game uintptr, pending bool) copyMode {
+	if pending || !c.paired(game) {
+		return noCopy
 	}
-	c.press, c.change = copyEvent{}, copyEvent{}
-	return true
+	mode := c.press.mode
+	c.press, c.change = copyPress{}, copyEvent{}
+	c.consumed = c.sequence
+	return mode
 }
 
 // The optional game handle restricts an automatic read to a fresh copy from

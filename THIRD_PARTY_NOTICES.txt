@@ -69,7 +69,23 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Sound effect
-Pig - Grunt 5 (deep) - 96kHz.wav by JarredGibb on Freesound
-https://freesound.org/people/JarredGibb/sounds/233173/
+“Man grunts like Pig” by stilgar, PDSounds #610, public domain
+https://commons.wikimedia.org/wiki/File:Man_grunts_like_pig.ogg
+“Pig - Grunt and Squeal 2 - 96kHz.wav” by JarredGibb on Freesound
+https://freesound.org/people/JarredGibb/sounds/233175/
 CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
-Edited for duration, tempo, filtering and fades. Embedded as 22.05 kHz mono PCM.
+Short excerpts layered as a single cartoon oink, edited for pitch, timing,
+filtering, level, and fades. Embedded as 22.05 kHz mono PCM.
+
+Path of Exile 2 item names, currency identifiers and icon references
+Game data and artwork © Grinding Gear Games. Divine DPS is an independent
+fan project and is not affiliated with or endorsed by Grinding Gear Games.
+Currency Exchange data from the public hourly feed
+https://www.pathofexile.com/developer/docs/reference#currencyexchange
+Item names and metadata from RePoE (PoE 2)
+https://repoe-fork.github.io/poe2/base_items.min.json
+Numerical recognition signatures derived from item icon references
+available through PoE2DB and the game CDN. No reference screenshots or
+currency artwork are displayed by this feature.
+https://poe2db.tw/us/Currency_Stash_Tab
+https://poe2db.tw/us/Abyss

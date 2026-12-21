@@ -223,12 +223,15 @@ func TestOverlayClickDismissal(t *testing.T) {
 	defer destroyWindow.Call(dummy)
 	oldMain, oldOverlay, oldAnimation := mainWindow, overlayWindow, animation
 	oldListening, oldButtons := listeningForClick, heldMouseButtons
+	oldListener := listener
 	checkRegistration := os.Getenv("GITHUB_ACTIONS") == "true" && os.Getenv("POECHECK_UI_TEST") == "1"
 	mainWindow, overlayWindow = dummy, 0
 	listeningForClick = false
 	animation.hwnd, animation.owner = 0, 0
 	defer func() {
+		watchCraftClicks(false)
 		closeOverlay()
+		listener = oldListener
 		listeningForClick, heldMouseButtons = oldListening, oldButtons
 		mainWindow, overlayWindow, animation = oldMain, oldOverlay, oldAnimation
 	}()
@@ -265,6 +268,18 @@ func TestOverlayClickDismissal(t *testing.T) {
 			if !listeningForClick || !mouseRegisteredFor(t, hwnd) {
 				t.Fatal("mouse registration failed")
 			}
+			if i == 0 {
+				listener = copyListener{consumed: 21, sequence: 22, press: copyPress{mode: craftCopy}, deferred: true}
+				if !watchCraftClicks(true) || !mouseRegisteredFor(t, mainWindow) || mouseRegisteredFor(t, hwnd) {
+					t.Fatal("counter did not take over the overlay's mouse subscription")
+				}
+				if listener.press != (copyPress{}) || listener.deferred || listener.consumed != 21 {
+					t.Fatal("pre-existing shortcut survived opt-in")
+				}
+				if !watchCraftClicks(false) || !mouseRegisteredFor(t, hwnd) || mouseRegisteredFor(t, mainWindow) {
+					t.Fatal("pausing the counter did not restore the overlay's subscription")
+				}
+			}
 		}
 		send.Call(hwnd, 0x0008, 0, 0)         // WM_KILLFOCUS
 		windowProc(mainWindow, wmTimer, 1, 0) // legacy expiry timer
@@ -287,6 +302,26 @@ func TestOverlayClickDismissal(t *testing.T) {
 		}
 		if checkRegistration && (listeningForClick || mouseRegisteredFor(t, hwnd)) {
 			t.Fatal("mouse subscription survived overlay dismissal")
+		}
+	}
+	if checkRegistration {
+		if !watchCraftClicks(true) || !mouseRegisteredFor(t, mainWindow) {
+			t.Fatal("counter failed to start without an overlay")
+		}
+		overlayWindow = newOverlay()
+		if overlayWindow == 0 {
+			t.Fatal("failed to create overlay")
+		}
+		beginClickWatch(overlayWindow)
+		if !mouseRegisteredFor(t, mainWindow) {
+			t.Fatal("opening an overlay displaced the counter")
+		}
+		closeOverlay()
+		if !mouseRegisteredFor(t, mainWindow) {
+			t.Fatal("closing an overlay disabled the counter")
+		}
+		if !watchCraftClicks(false) || mouseRegisteredFor(t, mainWindow) {
+			t.Fatal("counter subscription survived pause")
 		}
 	}
 }
@@ -366,10 +401,121 @@ func TestManualCopyGate(t *testing.T) {
 		{"clock wrapped", copyEvent{1, ^uint32(1)}, copyEvent{1, 3}, true},
 	} {
 		t.Run(test.label, func(t *testing.T) {
-			c := copyListener{change: test.change, press: test.press}
-			if c.consume(1) != test.want || c.consume(1) {
+			c := copyListener{change: test.change, press: copyPress{copyEvent: test.press, mode: dpsCopy}, sequence: 1}
+			if (c.consume(1, false) == dpsCopy) != test.want || c.consume(1, false) != noCopy {
 				t.Error("wrong number of allowed reads")
 			}
 		})
+	}
+}
+
+func TestCopyShortcutMode(t *testing.T) {
+	const ctrl, alt, release, right = 0x11, 0x12, 1, 2
+	for _, tc := range []struct {
+		name                               string
+		craft, tracking, notificationFirst bool
+		want                               copyMode
+	}{
+		{"ordinary", false, false, false, dpsCopy},
+		{"ordinary clipboard first", false, false, true, dpsCopy},
+		{"tracked result", false, true, false, dpsCopy},
+		{"tracked result clipboard first", false, true, true, dpsCopy},
+		{"craft", true, false, false, craftCopy},
+		{"craft clipboard first", true, false, true, craftCopy},
+		{"craft while tracking", true, true, false, craftCopy},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old := craftWatch.enabled
+			craftWatch.enabled = tc.tracking
+			defer func() { craftWatch.enabled = old }()
+			var c copyListener
+			if tc.notificationFirst {
+				c.change, c.sequence = copyEvent{1, 110}, 21
+				if c.consume(1, false) != noCopy {
+					t.Fatal("clipboard notification alone triggered a read")
+				}
+			}
+			c.key(copyEvent{1, 95}, ctrl, 0)
+			if tc.craft {
+				c.key(copyEvent{1, 96}, alt, right)
+			}
+			wantSlot := tc.craft || tc.tracking
+			if capture := c.key(copyEvent{1, 100}, 'C', 0); capture != wantSlot {
+				t.Fatalf("capture cursor = %v, want %v", capture, wantSlot)
+			}
+			var slot gameSlot
+			if wantSlot {
+				slot = gameSlot{X: 100, Y: 200, W: 1280, H: 720}
+				c.press.slot = slot
+			}
+			// A modifier change and keyboard auto-repeat can't alter the
+			// mode captured at C-down, even if all keys are now released.
+			if tc.craft {
+				c.key(copyEvent{1, 101}, alt, right|release)
+			} else {
+				c.key(copyEvent{1, 101}, alt, 0)
+			}
+			if c.key(copyEvent{1, 102}, 'C', 0) {
+				t.Fatal("auto-repeat moved the mark")
+			}
+			c.key(copyEvent{1, 103}, 'C', release)
+			c.key(copyEvent{1, 104}, ctrl, release)
+			if !tc.notificationFirst {
+				if c.consume(1, false) != noCopy {
+					t.Fatal("shortcut alone triggered a read")
+				}
+				c.change, c.sequence = copyEvent{1, 110}, 21
+			}
+			if c.press.slot != slot {
+				t.Fatal("lost original C-down position before pairing")
+			}
+			if got := c.consume(1, false); got != tc.want || c.consume(1, false) != noCopy {
+				t.Fatalf("got mode %d, want one read in mode %d", got, tc.want)
+			}
+			if c.press.slot != (gameSlot{}) {
+				t.Fatal("position survived a completed copy")
+			}
+		})
+	}
+}
+
+func TestOverlappingCopies(t *testing.T) {
+	var c copyListener
+	c.key(copyEvent{1, 90}, 0xA3, 0) // right Ctrl
+	c.key(copyEvent{1, 91}, 0xA4, 0) // left Alt
+	c.key(copyEvent{1, 100}, 'C', 0)
+	c.press.slot = gameSlot{X: 20, Y: 10, W: 800, H: 600}
+	c.key(copyEvent{1, 101}, 'C', 1)
+	c.key(copyEvent{1, 102}, 0xA4, 1)
+	// No item was copied by the first shortcut. Windows dispatches the next
+	// item's notification while its own C press is still queued.
+	c.change, c.sequence = copyEvent{1, 210}, 41
+	if c.consume(1, true) != noCopy {
+		t.Fatal("new item incorrectly paired with previous craft shortcut")
+	}
+	c.key(copyEvent{1, 200}, 'C', 0)
+	if c.press.slot != (gameSlot{}) {
+		t.Fatal("superseded mark leaked into a later shortcut")
+	}
+	if c.consume(1, false) != dpsCopy {
+		t.Fatal("latest Ctrl+C did not select DPS mode")
+	}
+	c.key(copyEvent{1, 211}, 'C', 1)
+	c.key(copyEvent{1, 220}, 0x12, 0)
+	c.key(copyEvent{1, 225}, 'C', 0)
+	c.change = copyEvent{1, 225}
+	if c.consume(1, false) != noCopy {
+		t.Fatal("duplicate clipboard sequence reused for a different shortcut")
+	}
+	c.change, c.sequence = copyEvent{1, 230}, 42
+	if c.consume(1, false) != craftCopy {
+		t.Fatal("new item did not select craft mode")
+	}
+	c.key(copyEvent{1, 235}, 'C', 1)
+	c.key(copyEvent{1, 240}, 0xA3, 1)
+	c.key(copyEvent{1, 245}, 'C', 0)
+	c.change, c.sequence = copyEvent{1, 250}, 43
+	if c.consume(1, false) != noCopy {
+		t.Fatal("Alt+C without Ctrl must not read the clipboard")
 	}
 }
