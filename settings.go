@@ -28,6 +28,12 @@ func (c *canvas) button(b control, title, hover string, size int) {
 			fill, ink = rule, muted
 		}
 	}
+	if b.id == "install" || b.id == "updates" && screen.updateReady {
+		fill, ink = mint, bg
+		if hover == b.id {
+			fill = 0x9feeda
+		}
+	}
 	c.box(b.x, b.y, b.w, b.h, 7, fill)
 	c.text(b.x, b.y+b.h/2, b.w, size, true, ink, center, title)
 }
@@ -37,8 +43,8 @@ func (c *canvas) settingsPage(hover string) {
 	sprite := pigAtHeight(c.px(94))
 	pos := image.Pt((c.Rect.Dx()-sprite.Rect.Dx())/2, c.px(67))
 	draw.Draw(c.RGBA, sprite.Bounds().Add(pos), sprite, image.Point{}, draw.Over)
-	c.text(24, 184, 396, 23, true, white, center, "Когда показывать свинку?")
-	c.text(24, 215, 396, 15, false, muted, center, screen.label("Порог физического DPS при качестве 20%", "Порог стихийного DPS при качестве 20%"))
+	c.text(24, 184, 396, 23, true, white, center, "Порог свинки")
+	c.text(24, 215, 396, 15, false, muted, center, screen.label("Физический DPS · качество 20%", "Стихийный DPS"))
 	c.button(settingsControls[0], "−10", hover, 18)
 	c.button(settingsControls[2], "+10", hover, 18)
 	field := settingsControls[1]
@@ -51,8 +57,6 @@ func (c *canvas) settingsPage(hover string) {
 	c.text(244, 273, 56, 16, true, gold, center, "DPS")
 	if _, ok := screen.edit.value(); !ok {
 		c.text(24, 327, 396, 15, true, coral, center, "Введи число от 1 до 99 999")
-	} else {
-		c.text(24, 327, 396, 15, false, light, center, "Введи число с клавиатуры или выбери шаг ±10")
 	}
 	c.button(settingsControls[3], "Вернуть 900 "+screen.dpsLabel(), hover, 14)
 	c.box(24, 397, 396, 1, 0, rule)
@@ -60,10 +64,10 @@ func (c *canvas) settingsPage(hover string) {
 	c.text(24, 434, 273, 14, false, muted, left, screen.updateStatus)
 	action := "Проверить"
 	if screen.updateReady {
-		action = "Обновить"
-	}
-	if screen.portable {
 		action = "Установить"
+	}
+	if screen.portable && !screen.updateReady {
+		action = "Установка…"
 	}
 	c.button(settingsControls[6], action, hover, 14)
 	c.button(settingsControls[4], "Отмена", hover, 15)

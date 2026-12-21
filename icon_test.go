@@ -24,8 +24,7 @@ func TestIcon(t *testing.T) {
 	write([3]uint16{0, 1, uint16(len(sizes))})
 	for _, size := range sizes {
 		icon := newCanvas(64, 64, float64(size)/64)
-		icon.box(0, 0, 64, 64, 14, bg)
-		icon.gem(7, 7, 50)
+		icon.divineOrb(0, 0, 64)
 		start := body.Len()
 		if err := png.Encode(&body, icon); err != nil {
 			t.Fatal(err)

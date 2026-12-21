@@ -18,7 +18,7 @@ func TestTrackerPanel(t *testing.T) {
 	tr, raw, _ := eventTracker(t)
 	now := time.Now()
 	screen = panelState{goal: defaultGoal, tracker: tr}
-	if hitTest(375, 483) != "craft" {
+	if hitTest(375, 143) != "craft" {
 		t.Fatal("no tracker button")
 	}
 	screen.trackingPage = true

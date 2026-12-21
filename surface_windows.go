@@ -66,7 +66,7 @@ func panelArea(hwnd uintptr) (winRect, float64) {
 		dpiX = 96
 	}
 	w := info.work
-	scale := min(float64(dpiX)/96, float64(w.right-w.left-20)/panelWidth, float64(w.bottom-w.top-20)/panelHeight)
+	scale := min(float64(dpiX)/96, float64(w.right-w.left-20)/panelWidth, float64(w.bottom-w.top-20)/float64(max(panelHeight, screen.height(false))))
 	return w, max(0.25, scale)
 }
 

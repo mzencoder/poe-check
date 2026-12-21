@@ -2,23 +2,31 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"testing"
 )
+
+//go:embed testdata/tempest-thirst.txt
+var demoItem string
+
+//go:embed testdata/magnitude-2216-en.txt
+var highDPSItem string
 
 func TestPanel(t *testing.T) {
 	old := screen
 	defer func() { screen = old }()
 	screen = panelState{goal: defaultGoal, threshold: defaultThreshold, updateStatus: "Установлена последняя версия"}
-	if hitTest(96, 488) != "demo" || hitTest(308, 488) != "paste" || hitTest(296, 417) != "" {
+	if hitTest(96, 140) != "paste" || hitTest(308, 140) != "craft" || hitTest(96, 488) != "" || hitTest(296, 417) != "" {
 		t.Fatal("bad start controls")
 	}
 	check := func(name string, overlay bool, scale float64) {
 		t.Helper()
 		frame := render(scale, overlay, "")
-		if frame.Rect.Dx() != int(panelWidth*scale) || frame.Rect.Dy() != int(panelHeight*scale) || frame.RGBAAt(0, 0).A != 0 || frame.RGBAAt(80, 240).A != 255 {
+		if frame.Rect.Dx() != int(panelWidth*scale) || frame.Rect.Dy() != int(math.Round(float64(screen.height(overlay))*scale)) || frame.RGBAAt(0, 0).A != 0 || frame.RGBAAt(80, 80).A != 255 {
 			t.Fatalf("bad render %s", name)
 		}
 		if os.Getenv("PREVIEWS") == "1" {
@@ -26,6 +34,17 @@ func TestPanel(t *testing.T) {
 		}
 	}
 	check("start", false, 1)
+	if screen.height(false) != 184 || hitTest(333, 190) != "" {
+		t.Fatal("unexpected install action")
+	}
+	screen.updateReady = true
+	screen.updateStatus = "Обновление 1.6.1"
+	if screen.height(false) != 240 || hitTest(333, 190) != "install" || hitTest(96, 140) != "paste" || hitTest(330, 140) != "craft" {
+		t.Fatal("ready controls")
+	}
+	check("update-ready", false, 1)
+	screen.updateReady = false
+	screen.updateStatus = "Установлена последняя версия"
 	if hitTest(285, 25) != "settings" {
 		t.Fatal("missing settings")
 	}
@@ -49,13 +68,19 @@ func TestPanel(t *testing.T) {
 	if screen.settings || screen.threshold != 900 {
 		t.Fatal("cancel applied change")
 	}
-	act("demo")
-	if !screen.demo || screen.result.reason != "" {
+	onClipboard(demoItem)
+	if screen.result.reason != "" {
 		t.Error(screen)
 	}
 	check("example", false, 1)
+	screen.updateReady = true
+	if hitTest(333, 535) != "install" || hitTest(150, 482) != "paste" {
+		t.Fatal("result controls")
+	}
+	check("result-update", false, 1)
+	screen.updateReady = false
 	onClipboard(demoItem)
-	if screen.demo || screen.result.now.total() != 132835 {
+	if screen.result.now.total() != 132835 {
 		t.Error(screen)
 	}
 	check("overlay", true, 1.5)

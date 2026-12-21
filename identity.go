@@ -294,11 +294,11 @@ func (t *tracker) spendOn(target weaponSelection, entry ledger.Entry) (int64, bo
 
 func (c *canvas) choicePanel(t *tracker) {
 	q := t.choice
-	c.text(24, 78, 396, 21, true, gold, left, "Какой крафт продолжить?")
+	c.text(24, 78, 396, 21, true, gold, left, "Выбор крафта")
 	c.text(24, 109, 396, 16, true, white, left, q.name)
 	info := "Есть похожие вещи. Учёт ждёт твоего выбора."
 	if q.from != 0 {
-		info = fmt.Sprintf("Куда записать последние траты из #%d?", q.from)
+		info = fmt.Sprintf("Перенос расходов из #%d", q.from)
 	}
 	c.text(24, 139, 396, 14, false, light, left, info)
 	for j := 0; j < trackerRows && t.offset*trackerRows+j < len(q.candidates); j++ {

@@ -86,7 +86,7 @@ func TestWindowsUI(t *testing.T) {
 		t.Fatal("main window is not draggable")
 	}
 	sendClick := func(x, y int) {
-		point := pack(int32(x)*(bounds.right-bounds.left)/panelWidth, int32(y)*(bounds.bottom-bounds.top)/panelHeight)
+		point := pack(int32(x)*(bounds.right-bounds.left)/panelWidth, int32(y)*(bounds.right-bounds.left)/panelWidth)
 		send(panel, wmMouseMove, 0, point)
 		send(panel, wmLButtonDown, 1, point)
 		send(panel, wmLButtonUp, 0, point)
@@ -107,43 +107,14 @@ func TestWindowsUI(t *testing.T) {
 	if b, e := os.ReadFile(modePath); e != nil || string(b) != "physical" {
 		t.Fatal("physical preference", e)
 	}
-	click("demo", 96, 488)
-	if findChild(celebrationTitle) != 0 {
-		t.Fatal("unexpected celebration for the ordinary example")
+	// Smoke-test the native clipboard and the exact layered rendering path on
+	// a hidden surrogate. CI workers need not have an interactive input desktop.
+	fake, _, err := createWindow.Call(testOverlayStyle, uintptr(unsafe.Pointer(wide("STATIC"))),
+		uintptr(unsafe.Pointer(wide("Divine DPS test surface"))), wsPopup, 0, 0, 1, 1, 0, 0, 0, 0)
+	if fake == 0 {
+		t.Fatal(err)
 	}
-	click("demo", 96, 488)
-	effect := findChild(celebrationTitle)
-	if shown, _, _ := visible.Call(effect); effect == 0 || shown == 0 {
-		t.Fatal("celebration didn't appear for the high DPS example")
-	}
-	if int32(send(effect, wmNCHitTest, 0, 0)) != -1 {
-		t.Fatal("celebration intercepts mouse input")
-	}
-	var effectBounds winRect
-	work, _ := panelArea(panel)
-	if ok, _, _ := getWindowRect.Call(effect, uintptr(unsafe.Pointer(&effectBounds))); ok == 0 ||
-		effectBounds.top < work.top || effectBounds.bottom <= effectBounds.top ||
-		effectBounds.bottom > bounds.top+(bounds.bottom-bounds.top)*100/panelHeight ||
-		effectBounds.left+effectBounds.right < bounds.left+bounds.right-1 ||
-		effectBounds.left+effectBounds.right > bounds.left+bounds.right+1 {
-		t.Fatalf("misplaced celebration %+v for panel %+v", effectBounds, bounds)
-	}
-	click("demo", 96, 488)
-	if findChild(celebrationTitle) != 0 {
-		t.Fatal("celebration survived the next result")
-	}
-	click("demo", 96, 488)
-	if findChild(celebrationTitle) == 0 {
-		t.Fatal("celebration did not restart")
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for findChild(celebrationTitle) != 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("celebration did not finish")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-
+	defer destroyWindow.Call(fake)
 	saveThreshold := func(value string) {
 		t.Helper()
 		click("settings", 285, 25)
@@ -159,33 +130,77 @@ func TestWindowsUI(t *testing.T) {
 			t.Fatalf("saved threshold %q, want %q", got, value)
 		}
 	}
-	saveThreshold("480")
-	click("demo", 96, 488)
-	if shown, _, _ := visible.Call(findChild(celebrationTitle)); shown == 0 {
-		t.Fatal("485.93 DPS did not trigger a celebration at 480")
-	}
-	saveThreshold("2000")
-	for _, dps := range []string{"1955.10", "485.93"} {
-		click("demo", 96, 488)
-		if findChild(celebrationTitle) != 0 {
-			t.Fatalf("%s DPS triggered a celebration below 2000", dps)
-		}
-	}
-
-	// Smoke-test the native clipboard and the exact layered rendering path on
-	// a hidden surrogate. CI workers need not have an interactive input desktop.
-	fake, _, err := createWindow.Call(testOverlayStyle, uintptr(unsafe.Pointer(wide("STATIC"))),
-		uintptr(unsafe.Pointer(wide("Divine DPS test surface"))), wsPopup, 0, 0, 1, 1, 0, 0, 0, 0)
-	if fake == 0 {
-		t.Fatal(err)
-	}
-	defer destroyWindow.Call(fake)
 	text := sample(t, "tempest-thirst")
 	if putTestItem(t, fake, text) {
 		if copied := readClipboard(0, 0); copied != text {
 			t.Fatal("clipboard round-trip did not preserve the sample")
 		}
-		click("paste", 308, 488)
+		click("paste", 120, 140)
+		if ok, _, _ := getWindowRect.Call(panel, uintptr(unsafe.Pointer(&bounds))); ok == 0 || bounds.bottom-bounds.top < bounds.right-bounds.left {
+			t.Fatal("panel did not expand after paste")
+		}
+		onClipboard(text)
+		paste := func(raw string) {
+			t.Helper()
+			if !putTestItem(t, fake, raw) {
+				t.Fatal("lost test clipboard")
+			}
+			click("paste", 120, 488)
+		}
+		paste(demoItem)
+		if findChild(celebrationTitle) != 0 {
+			t.Fatal("unexpected celebration for the ordinary example")
+		}
+		paste(highDPSItem)
+		effect := findChild(celebrationTitle)
+		if shown, _, _ := visible.Call(effect); effect == 0 || shown == 0 {
+			t.Fatal("celebration didn't appear for the high DPS example")
+		}
+		if int32(send(effect, wmNCHitTest, 0, 0)) != -1 {
+			t.Fatal("celebration intercepts mouse input")
+		}
+		var effectBounds winRect
+		work, _ := panelArea(panel)
+		if ok, _, _ := getWindowRect.Call(effect, uintptr(unsafe.Pointer(&effectBounds))); ok == 0 ||
+			effectBounds.top < work.top || effectBounds.bottom <= effectBounds.top ||
+			effectBounds.bottom > bounds.top+(bounds.bottom-bounds.top)*100/panelHeight ||
+			effectBounds.left+effectBounds.right < bounds.left+bounds.right-1 ||
+			effectBounds.left+effectBounds.right > bounds.left+bounds.right+1 {
+			t.Fatalf("misplaced celebration %+v for panel %+v", effectBounds, bounds)
+		}
+		paste(demoItem)
+		if findChild(celebrationTitle) != 0 {
+			t.Fatal("celebration survived the next result")
+		}
+		paste(highDPSItem)
+		if findChild(celebrationTitle) == 0 {
+			t.Fatal("celebration did not restart")
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for findChild(celebrationTitle) != 0 {
+			if time.Now().After(deadline) {
+				t.Fatal("celebration did not finish")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+
+		saveThreshold("480")
+		paste(demoItem)
+		if shown, _, _ := visible.Call(findChild(celebrationTitle)); shown == 0 {
+			t.Fatal("485.93 DPS did not trigger a celebration at 480")
+		}
+		saveThreshold("2000")
+		for _, item := range []string{highDPSItem, demoItem} {
+			paste(item)
+			dps := display(evaluate(item).physicalAt20().now)
+			if findChild(celebrationTitle) != 0 {
+				t.Fatalf("%s DPS triggered a celebration below 2000", dps)
+			}
+		}
+
+	} else {
+		saveThreshold("480")
+		saveThreshold("2000")
 	}
 	onClipboard(text)
 	area, scale := panelArea(fake)
@@ -385,7 +400,8 @@ func putTestItem(t *testing.T, owner uintptr, text string) bool {
 		return false
 	}
 	defer closeClipboard.Call()
-	if count, _, _ := user32.NewProc("CountClipboardFormats").Call(); count != 0 {
+	currentOwner, _, _ := getClipboardOwner.Call()
+	if count, _, _ := user32.NewProc("CountClipboardFormats").Call(); count != 0 && currentOwner != owner {
 		t.Log("clipboard in use, skipping paste")
 		return false
 	}

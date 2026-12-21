@@ -192,7 +192,7 @@ func placeMain(center bool) error {
 
 func redrawMain() {
 	if minimized, _, _ := isIconic.Call(mainWindow); minimized == 0 {
-		drawLayer(mainWindow, render(mainScale, false, hovered), nil)
+		placeMain(false)
 	}
 }
 
@@ -229,7 +229,7 @@ func closeOverlay() {
 }
 
 func perform(action string) {
-	newResult := action == "demo" || action == "paste"
+	newResult := action == "paste"
 	if newResult || action == "settings" || action == "craft" {
 		stopCelebration()
 	}
@@ -259,6 +259,11 @@ func perform(action string) {
 		onClipboard(readClipboard(0, 0))
 	case "craft":
 		screen.trackingPage = true
+	case "install":
+		if screen.updateReady && updater.pending != nil {
+			manualUpdate()
+		}
+		return
 	case "updates":
 		manualUpdate()
 	case "save":

@@ -70,3 +70,16 @@ func TestBackgroundUpdateOnlyInIdleTray(t *testing.T) {
 		t.Fatal("unsaved threshold")
 	}
 }
+
+func TestInstallClickRequestsRestart(t *testing.T) {
+	oldScreen, oldUpdater := screen, updater
+	defer func() { screen, updater = oldScreen, oldUpdater }()
+	screen = panelState{updateReady: true}
+	updater.dir = t.TempDir()
+	updater.pending = &release.Update{}
+	updater.restart = ""
+	perform(hitTest(350, 196))
+	if updater.restart != "open" {
+		t.Fatal("install did not request a visible restart")
+	}
+}

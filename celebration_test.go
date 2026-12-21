@@ -13,11 +13,11 @@ func TestCelebration(t *testing.T) {
 	old := screen
 	defer func() { screen = old }()
 	screen = panelState{goal: defaultGoal, threshold: defaultThreshold}
-	act("demo")
+	onClipboard(demoItem)
 	if screen.result.celebrates(defaultThreshold) {
 		t.Fatal("ordinary roll triggered effect")
 	}
-	act("demo")
+	onClipboard(highDPSItem)
 	if !screen.result.celebrates(defaultThreshold) || screen.result.physicalAt20().now != 391020 {
 		t.Fatalf("expected 1955.10 DPS, got %+v", screen.result)
 	}
@@ -48,7 +48,7 @@ func TestCelebration(t *testing.T) {
 	if os.Getenv("PREVIEWS") == "1" {
 		recordExample(t)
 	}
-	act("demo")
+	onClipboard(demoItem)
 	if screen.result.celebrates(defaultThreshold) {
 		t.Fatal("expected ordinary example again")
 	}

@@ -224,7 +224,7 @@ func (t *tracker) buttons() []trackerButton {
 }
 
 func (t *tracker) controls() []control {
-	out := []control{controls[4]}
+	out := []control{settingsButton}
 	for _, b := range t.buttons() {
 		out = append(out, b.control)
 	}
@@ -257,10 +257,10 @@ func (c *canvas) trackerPanel(t *tracker, hover string) {
 		case "new", "spend", "edit":
 			c.expenseForm(t)
 		case "delete", "reset":
-			title, desc := "Сбросить привязки?", "Суммы и оружие сохранятся. Для дальнейшего учёта отметь ячейки заново."
+			title, desc := "Сброс привязок", "Суммы и оружие сохранятся. Для дальнейшего учёта отметь ячейки заново."
 			if t.page == "delete" && i != nil && t.offset < len(i.Entries) {
 				e := i.Entries[t.offset]
-				title = "Удалить запись о расходе?"
+				title = "Удаление расхода"
 				desc = fmt.Sprintf("#%d   ·   %d × %s   ·   %s", i.ID, e.Quantity, e.Name, shownCost(e.Unit*int64(e.Quantity), e.Pending, e.Estimated))
 			}
 			c.text(24, 170, 396, 21, true, white, center, title)
@@ -323,28 +323,15 @@ func (c *canvas) trackerList(t *tracker, hover string) {
 	c.text(180, 177, 176, 13, true, muted, right, "ВСЕГО")
 	c.text(370, 177, 50, 12, true, muted, right, "ГОТОВО")
 	if len(items) == 0 {
-		c.box(24, 196, 396, 193, 10, raised)
 		if t.archive {
-			c.text(24, 267, 396, 18, true, white, center, "Нет готовых пушек")
-			c.wrap(304, "Поставь галочку справа от оружия, чтобы завершить крафт и сохранить итог.")
+			c.text(24, 287, 396, 16, false, muted, center, "Нет готовых предметов")
 		} else {
-			c.text(24, 226, 396, 18, true, gold, center, "Как запустить счётчик")
-			if t.auto && (t.mouseMode || !t.enabled) {
-				c.text(39, 263, 366, 14, false, white, left, "1. Включи «Крафт мышью».")
-				c.text(39, 290, 366, 14, false, white, left, "2. ПКМ по валюте, затем ЛКМ по оружию.")
-				c.text(39, 317, 366, 14, false, white, left, "3. Ctrl+C на пушке сохранит её имя и DPS.")
-				c.text(39, 358, 366, 14, true, gold, left, "Для распознавания убери фильтр в сундуке.")
-			} else if t.auto {
-				c.text(39, 263, 366, 14, false, white, left, "1. Нажми Ctrl+Alt+C на каждой стопке валюты.")
-				c.text(39, 290, 366, 14, false, white, left, "2. Нажми Ctrl+C в центре каждой пушки.")
-				c.text(39, 317, 366, 14, false, white, left, "3. Крафти в любом порядке, можно с Shift.")
-				c.text(39, 358, 366, 14, false, muted, left, "Ещё один Ctrl+C сохранит моды и DPS.")
-			} else {
-				c.text(39, 263, 366, 14, false, white, left, "1. Нажми Ctrl+Alt+C на каждой стопке валюты.")
-				c.text(39, 290, 366, 14, false, white, left, "2. Выбери пушку через Ctrl+C и крафти.")
-				c.text(39, 317, 366, 14, false, white, left, "3. Для смены пушки нажми Ctrl+C на другой.")
-				c.text(39, 358, 366, 14, false, muted, left, "Ещё один Ctrl+C сохранит моды и DPS.")
+			hint := "ПКМ по валюте  ·  ЛКМ по оружию"
+			if !t.auto || t.enabled && !t.mouseMode {
+				hint = "Валюта  Ctrl+Alt+C    ·    Оружие  Ctrl+C"
 			}
+			c.text(24, 268, 396, 17, true, white, center, "Нет записей")
+			c.text(24, 301, 396, 14, false, muted, center, hint)
 		}
 	}
 	for j := 0; j < trackerRows && j+trackerRows*t.offset < len(items); j++ {
@@ -380,9 +367,6 @@ func (c *canvas) trackerList(t *tracker, hover string) {
 	}
 	c.text(24, 414, 270, 16, true, white, left, "Сумма  "+total)
 	status = t.status
-	if status == "" {
-		status = "Открой строку для детализации затрат."
-	}
 	if t.bindID != 0 {
 		status = fmt.Sprintf("Для крафта #%d нажми Ctrl+C на оружии", t.bindID)
 	} else if !t.enabled && t.auto {
@@ -535,7 +519,7 @@ func (c *canvas) expenseForm(t *tracker) {
 		}
 	} else {
 		drawField(0, 24, 137, 396, "Название или Ctrl+V с описанием базы")
-		drawField(1, 24, 225, 396, "Сколько заплатил за базу")
+		drawField(1, 24, 225, 396, "Цена покупки")
 		if t.form.paidIn != 0 {
 			hint = "Без курса GGG сумма останется в исходной валюте."
 			if q, ok := t.rate(paymentCurrency[t.form.paidIn], time.Now()); ok {

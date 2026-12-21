@@ -118,9 +118,9 @@ func trayMenu() {
 	item(2, "Затраты")
 	label := "Проверить обновления"
 	if screen.updateReady {
-		label = "Обновить и перезапустить"
+		label = "Установить обновление"
 	}
-	if screen.portable {
+	if screen.portable && !screen.updateReady {
 		label = "Установить Divine DPS…"
 	}
 	item(3, label)

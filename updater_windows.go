@@ -61,16 +61,14 @@ func manualUpdate() {
 	if updater.dir == "" || updater.cancel != nil {
 		return
 	}
-	if screen.portable {
+	if screen.portable && updater.pending == nil {
 		answer, _, _ := messageBox.Call(mainWindow, uintptr(unsafe.Pointer(wide("Установить Divine DPS в профиль Windows и создать ярлык? Для автообновлений запускай программу через ярлык. Отдельный EXE останется на месте."))), uintptr(unsafe.Pointer(wide(appTitle))), 0x24)
 		if answer != 6 {
 			return
 		}
-		if updater.pending == nil {
-			updater.installing = true
-			checkUpdate()
-			return
-		}
+		updater.installing = true
+		checkUpdate()
+		return
 	}
 	if updater.pending != nil {
 		updater.restart = "open"
@@ -129,9 +127,9 @@ func receiveUpdate() {
 		default:
 			updater.pending = r.update
 			screen.updateReady = true
-			screen.updateStatus = "Готова версия " + r.update.Manifest.Version
+			screen.updateStatus = "Обновление " + r.update.Manifest.Version
 			if screen.portable {
-				screen.updateStatus = "Доступна установка " + r.update.Manifest.Version
+				screen.updateStatus = "Установка в Windows · " + r.update.Manifest.Version
 			}
 			if install {
 				updater.restart = "open"
@@ -146,7 +144,7 @@ func receiveUpdate() {
 				setTimer.Call(mainWindow, updateTimer, uintptr(retry/time.Millisecond), 0)
 			}
 			ensureTray()
-			if screen.settings {
+			if screen.settings || screen.updateReady {
 				redrawMain()
 			}
 		}

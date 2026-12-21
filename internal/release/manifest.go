@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	Version      = "1.6.0"
+	Version      = "1.6.1"
 	Installer    = "DivineDPS-Setup.exe"
 	ManifestName = "divine-dps-update.json"
 	MaxSize      = 64 << 20

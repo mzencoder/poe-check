@@ -355,7 +355,7 @@ func (t *tracker) action(action string) {
 		case "new":
 			if t.focus.base != nil && t.enabled {
 				t.paste(t.focus.base.raw)
-			} else if !screen.demo && screen.result.now.aps > 0 {
+			} else if screen.result.now.aps > 0 {
 				t.form.values[0] = screen.result.name
 			}
 		case "spend":

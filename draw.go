@@ -3,12 +3,16 @@ package main
 //go:generate go run github.com/akavel/rsrc@v0.10.2 -ico assets/divine.ico -arch amd64
 
 import (
+	"bytes"
+	_ "embed"
 	"image"
 	"image/color"
 	"image/draw"
+	"image/png"
 	"math"
 	"strings"
 
+	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
@@ -74,27 +78,20 @@ func (c *canvas) poly(col int, points ...int) {
 	z.Draw(c.RGBA, rect, tint(col), image.Point{})
 }
 
-// A faceted stone drawn at the target DPI. The same geometry is reused
-// for the window icon and the in-game header.
-func (c *canvas) gem(x, y, size int) {
-	facet := func(col int, pts ...int) {
-		for i := range pts {
-			pts[i] = roundRatio(pts[i]*size, 32)
-			if i%2 == 0 {
-				pts[i] += x
-			} else {
-				pts[i] += y
-			}
-		}
-		c.poly(col, pts...)
+//go:embed assets/divine-orb.png
+var orbPNG []byte
+
+var orbImage = func() image.Image {
+	img, err := png.Decode(bytes.NewReader(orbPNG))
+	if err != nil {
+		panic(err)
 	}
-	facet(0x916039, 16, 0, 30, 13, 16, 32, 2, 13)
-	facet(0xffdb94, 16, 0, 10, 13, 2, 13)
-	facet(0xffeac3, 16, 0, 22, 13, 10, 13)
-	facet(0xcf8b43, 16, 0, 30, 13, 22, 13)
-	facet(0xfab856, 2, 13, 10, 13, 16, 32)
-	facet(0xd99850, 10, 13, 22, 13, 16, 32)
-	facet(0x8a542d, 22, 13, 30, 13, 16, 32)
+	return img
+}()
+
+func (c *canvas) divineOrb(x, y, size int) {
+	dst := image.Rect(c.px(x), c.px(y), c.px(x+size), c.px(y+size))
+	xdraw.CatmullRom.Scale(c.RGBA, dst, orbImage, orbImage.Bounds(), draw.Over, nil)
 }
 
 func loadFace(ttf []byte) *opentype.Font {

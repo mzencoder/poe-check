@@ -1,14 +1,10 @@
 package main
 
 import (
-	_ "embed"
 	"os"
 	"path/filepath"
 	"strings"
 )
-
-//go:embed testdata/three-elements-en.txt
-var eleDemo string
 
 func (p panelState) kind() damageType {
 	if p.ele {
@@ -56,7 +52,7 @@ func saveMode(ele bool) error {
 
 func (c *canvas) modeSwitch(hover string) {
 	c.box(142, 9, 104, 32, 8, raised)
-	for j, b := range controls[6:8] {
+	for j, b := range modeControls {
 		ink := light
 		if screen.ele == (j == 1) {
 			tint := gold

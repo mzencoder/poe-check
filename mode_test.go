@@ -36,7 +36,7 @@ func TestElementalMode(t *testing.T) {
 		t.Fatal("mode switch affected weapon or threshold")
 	}
 	act("ele")
-	act("demo")
+	onClipboard(sample(t, "three-elements-en"))
 	r = screen.result
 	o := r.eleOdds
 	if r.reason != "" || o.modCount != 4 || o.rollCount != 7 || o.total != 21*30*13*20*18*46*5 || o.reaches[80] != 3534672 || o.reaches[100] != 1 || o.reaches[0] != o.total || r.odds.total != 5 {
