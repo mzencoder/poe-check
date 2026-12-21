@@ -1,5 +1,5 @@
 #define AppName "Divine DPS"
-#define AppVersion "1.5.0"
+#define AppVersion "1.6.0"
 #define AppExe "DivineDPS.exe"
 
 [Setup]
@@ -43,8 +43,15 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app
 [Run]
 Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait; Check: ShouldLaunchApp
 
+Filename: "{app}\{#AppExe}"; Parameters: "--tray"; WorkingDir: "{app}"; Flags: nowait; Check: RestartInTray
+
 [Code]
+function RestartInTray: Boolean;
+begin
+  Result := ExpandConstant('{param:DIVINERESTART|}') = 'tray';
+end;
+
 function ShouldLaunchApp: Boolean;
 begin
-  Result := ExpandConstant('{param:DIVINEUPDATE|0}') <> '1';
+  Result := (ExpandConstant('{param:DIVINEUPDATE|0}') <> '1') or (ExpandConstant('{param:DIVINERESTART|}') = 'open');
 end;

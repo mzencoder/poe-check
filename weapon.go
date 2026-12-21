@@ -74,7 +74,7 @@ type report struct {
 	runePhys      int
 	now, min, max stats
 	at20          [3]stats
-	odds          divineOdds
+	odds, eleOdds divineOdds
 	reason        string
 }
 
@@ -85,7 +85,11 @@ func (r report) dpsAt20() dpsRange {
 }
 
 func (r report) physicalAt20() dpsRange {
-	return dpsRange{r.at20[minimum].dps(physical), r.at20[current].dps(physical), r.at20[maximum].dps(physical)}
+	return r.rangeAt20(physical)
+}
+
+func (r report) rangeAt20(k damageType) dpsRange {
+	return dpsRange{r.at20[minimum].dps(k), r.at20[current].dps(k), r.at20[maximum].dps(k)}
 }
 
 func (d dpsRange) variable() bool { return d.hi > d.lo }
@@ -249,6 +253,9 @@ func evaluate(text string) report {
 	}
 	if d := r.physicalAt20(); d.variable() {
 		r.odds = divineDistribution(w, b, d)
+	}
+	if d := r.rangeAt20(elemental); d.variable() {
+		r.eleOdds = distributionFor(w, b, d, elemental)
 	}
 	return r
 }

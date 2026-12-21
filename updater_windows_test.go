@@ -41,3 +41,32 @@ func TestVerifiedSetup(t *testing.T) {
 		t.Fatalf("Update installation: %v, %v", state, err)
 	}
 }
+
+func TestBackgroundUpdateOnlyInIdleTray(t *testing.T) {
+	p := panelState{tracker: &tracker{}}
+	eligible := func() bool { return canApplyHidden(true, p, true, false, false, "") }
+	if !eligible() || canApplyHidden(false, p, true, false, false, "") || canApplyHidden(true, p, false, false, false, "") || canApplyHidden(true, p, true, true, false, "") || canApplyHidden(true, p, true, false, true, "") || canApplyHidden(true, p, true, false, false, "tray") {
+		t.Fatal("hidden update policy")
+	}
+	p.portable = true
+	if eligible() {
+		t.Fatal("unattended portable install")
+	}
+	p.portable = false
+	p.tracker.enabled = true
+	if eligible() {
+		t.Fatal("interrupting active craft")
+	}
+	p.tracker.enabled = false
+	p.tracker.page = "edit"
+	if eligible() {
+		t.Fatal("interrupting edit")
+	}
+	p.tracker.page = ""
+	p.threshold = 900
+	p.settings = true
+	p.edit = editThreshold(740)
+	if eligible() {
+		t.Fatal("unsaved threshold")
+	}
+}

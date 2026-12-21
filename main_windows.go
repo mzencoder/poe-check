@@ -92,12 +92,14 @@ func main() {
 	enableDPI()
 	className, title := wide(panelClass), wide(appTitle)
 	if existing, _, _ := findWindow.Call(uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(title))); existing != 0 {
-		showWindow.Call(existing, 9) // SW_RESTORE
+		showWindow.Call(existing, 9) // Also restore pre-tray versions.
+		postMessage.Call(existing, wmRestore, 0, 0)
 		setForegroundWindow.Call(existing)
 		return
 	}
 
 	screen.threshold = loadThreshold()
+	screen.ele = loadMode()
 	screen.tracker = loadTracker()
 	if err := registerPanelClass(); err != nil {
 		message(fmt.Sprint("Не удалось зарегистрировать окно. ", err))
@@ -114,7 +116,7 @@ func main() {
 		message(fmt.Sprint("Не удалось отобразить окно. ", err))
 		return
 	}
-	showWindow.Call(mainWindow, 5) // SW_SHOW
+	startTray()
 	if err := startListening(mainWindow); err != nil {
 		message(fmt.Sprint("Автоматический показ в игре недоступен. Вставьте предмет в это окно через Ctrl+V.\n\n", err))
 	}
@@ -149,6 +151,7 @@ func registerPanelClass() error {
 	if icon == 0 {
 		icon, _, _ = loadIcon.Call(0, 32512) // IDI_APPLICATION
 	}
+	tray.icon = icon
 	arrow, _, _ := loadCursor.Call(0, 32512)
 	class := struct {
 		size, style                        uint32
@@ -233,8 +236,21 @@ func perform(action string) {
 	switch action {
 	case "":
 		return
+	case "phys", "ele":
+		stopCelebration()
+		act(action)
+		if err := saveMode(screen.ele); err != nil {
+			message("Не удалось сохранить режим DPS.")
+		}
+		ensureTray()
+		if overlayWindow != 0 {
+			drawLayer(overlayWindow, render(overlayScale, true, ""), nil)
+		}
 	case "close":
-		destroyWindow.Call(mainWindow)
+		hidePanel()
+		return
+	case "quit":
+		postMessage.Call(mainWindow, wmExit, 0, 0)
 		return
 	case "minimize":
 		showWindow.Call(mainWindow, 6) // SW_MINIMIZE
@@ -244,7 +260,7 @@ func perform(action string) {
 	case "craft":
 		screen.trackingPage = true
 	case "updates":
-		checkUpdate()
+		manualUpdate()
 	case "save":
 		v, ok := screen.edit.value()
 		if !ok {
@@ -318,8 +334,37 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 		}
 	}
 	if hwnd == mainWindow {
+		if msg != 0 && msg == tray.taskbar {
+			tray.added = false
+			ensureTray()
+			return 0
+		}
 		switch msg {
+		case wmRestore:
+			restorePanel()
+			return 0
+		case wmTray:
+			if wparam == 1 {
+				switch lparam {
+				case wmLButtonUp, 0x203:
+					restorePanel()
+				case 0x205:
+					trayMenu()
+				}
+			}
+			return 0
+		case 0x0010:
+			hidePanel()
+			return 0
+		case wmExit:
+			destroyWindow.Call(hwnd)
+			return 0
 		case wmDestroy:
+			if tray.added {
+				trayNotify(2)
+				tray.added = false
+			}
+			killTimer.Call(hwnd, trayTimer)
 			watchCraftClicks(false)
 			closeOverlay()
 			removeClipboardListener.Call(hwnd)
@@ -434,9 +479,19 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 			return 0
 		case wmUpdateResult:
 			receiveUpdate()
+			applyWhenHidden()
 			return 0
 		case wmTimer:
+			if wparam == trayTimer {
+				ensureTray()
+				return 0
+			}
+			if wparam == applyTimer {
+				applyWhenHidden()
+				return 0
+			}
 			if wparam == updateTimer {
+				applyWhenHidden()
 				checkUpdate()
 				return 0
 			}

@@ -26,7 +26,7 @@ var gruntWAV []byte
 func (r report) celebrates(threshold int) bool {
 	// Use exactly the same hundredths as the displayed number, including
 	// a possible half-cent rounding up to 900.00.
-	return threshold > 0 && r.reason == "" && (r.physicalAt20().now+1)/2 >= threshold*100
+	return threshold > 0 && r.reason == "" && (r.rangeAt20(screen.kind()).now+1)/2 >= threshold*100
 }
 
 // All rendering is on the window thread. Keep only the current DPI's sprite.

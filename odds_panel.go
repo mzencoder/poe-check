@@ -41,7 +41,7 @@ func (c *canvas) oddsPanel(o divineOdds, d dpsRange, goal int) {
 		return
 	}
 	success := o.reaches[goal]
-	c.text(39, 273, 256, 16, true, white, left, fmt.Sprintf("Физ. ролл от %d%% за 1 Divine", goal))
+	c.text(39, 273, 256, 16, true, white, left, fmt.Sprintf(screen.label("Физ.", "Стих.")+" ролл от %d%% за 1 Divine", goal))
 	estimate := chance(success, o.total)
 	if !strings.HasPrefix(estimate, "<") && !strings.HasPrefix(estimate, ">") {
 		estimate = "≈ " + estimate
@@ -54,14 +54,14 @@ func (c *canvas) oddsPanel(o divineOdds, d dpsRange, goal int) {
 		hint += "  ·  В среднем " + avg + " Divine"
 	}
 	c.text(39, 296, 366, 14, false, muted, left, hint)
-	c.text(39, 323, 96, 14, false, light, left, "pDPS выше")
+	c.text(39, 323, 96, 14, false, light, left, screen.label("pDPS", "eDPS")+" выше")
 	c.text(129, 323, 78, 16, true, mint, right, chance(o.better, o.total))
 	c.box(221, 316, 1, 15, 0, rule)
-	c.text(236, 323, 96, 14, false, light, left, "pDPS ниже")
+	c.text(236, 323, 96, 14, false, light, left, screen.label("pDPS", "eDPS")+" ниже")
 	c.text(326, 323, 79, 16, true, coral, right, chance(o.worse, o.total))
 	c.box(39, 342, 366, 1, 0, rule)
 	tip, color := o.advice(d, goal)
 	c.text(39, 363, 184, 16, true, color, left, tip)
-	delta := fmt.Sprintf("В среднем %+.2f физ. DPS", o.gain/o.total/200)
+	delta := fmt.Sprintf("В среднем %+.2f "+screen.dpsLabel(), o.gain/o.total/200)
 	c.text(223, 363, 182, 13, false, light, right, delta)
 }

@@ -1,0 +1,19 @@
+Item Class: Crossbows
+Rarity: Rare
+Storm Volley
+Siege Crossbow
+--------
+Physical Damage: 52-96
+Elemental Damage: 136-196 (fire), 107-161 (cold), 8-301 (lightning)
+Attacks per Second: 1.80 (augmented)
+--------
+Item Level: 82
+--------
+{ Prefix Modifier — Damage, Elemental, Fire, Attack }
+Adds 136(123-143) to 196(187-216) Fire Damage
+{ Prefix Modifier — Damage, Elemental, Cold, Attack }
+Adds 107(102-114) to 161(154-173) Cold Damage
+{ Prefix Modifier — Damage, Elemental, Lightning, Attack }
+Adds 8(1-18) to 301(283-328) Lightning Damage
+{ Suffix Modifier — Attack, Speed }
+20(18-22)% increased Attack Speed

@@ -18,7 +18,7 @@ func TestPublishedUpdate(t *testing.T) {
 	if current, err := Latest(ctx, Version); err != nil || current != nil {
 		t.Fatalf("current version check failed: %v", err)
 	}
-	update, err := Latest(ctx, "1.3.1")
+	update, err := Latest(ctx, "1.5.0")
 	if err != nil {
 		t.Fatal(err)
 	}

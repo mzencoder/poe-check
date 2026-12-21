@@ -15,6 +15,24 @@ $shortcuts = @(
     Join-Path ([Environment]::GetFolderPath('Programs')) 'Divine DPS.lnk'
 )
 
+# WM_CLOSE now keeps the listener in the tray. Exercise the same explicit
+# exit command used by the application's tray menu.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class DivineWindow {
+    [DllImport("user32.dll", EntryPoint="PostMessageW")]
+    public static extern bool PostMessage(IntPtr h, uint msg, IntPtr wp, IntPtr lp);
+}
+'@
+function Stop-DivineWindow($Window) {
+    $null = $Window.Handle
+    if (-not [DivineWindow]::PostMessage($Window.MainWindowHandle, 0x8005, [IntPtr]::Zero, [IntPtr]::Zero) -or
+        -not $Window.WaitForExit(15000) -or $Window.ExitCode -ne 0) {
+        throw 'Failed to exit Divine DPS'
+    }
+}
+
 function Invoke-InnoProgram([string] $FilePath) {
     # Start-Process -Wait also waits for the application launched by Setup.
     # Only wait for the installer itself to exit.
@@ -92,12 +110,7 @@ try {
             Select-Object -First 1
     }
     Write-Host "Found installed application window, PID $($window.Id)"
-    # Keep a process handle so ExitCode remains available even if WM_CLOSE
-    # finishes before WaitForExit starts.
-    $null = $window.Handle
-    if (-not $window.CloseMainWindow() -or -not $window.WaitForExit(15000) -or $window.ExitCode -ne 0) {
-        throw "Failed to close installed application cleanly, PID $($window.Id)"
-    }
+    Stop-DivineWindow $window
     $window.Dispose()
     $null = Assert-DivineInstallation
 
@@ -125,12 +138,21 @@ try {
     }
     if ([IO.File]::ReadAllText($threshold) -cne '740') { throw 'Silent update changed the DPS threshold' }
     Write-Host 'Verified silent update replaced installed files, preserved the threshold and left Divine DPS closed.'
+    $restart = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIVINEUPDATE=1 /DIVINERESTART=open' -PassThru -Environment @{
+        APPDATA = $profileDir.FullName
+        DIVINEDPS_NO_UPDATE = '1'
+    }
+    if (-not $restart.WaitForExit(60000) -or $restart.ExitCode -ne 0) { throw 'Restart update failed' }
+    $reopened = Wait-InstallState 'app to restart after requested update' {
+        Get-InstalledDivineProcess | Where-Object { $_.MainWindowTitle -eq 'Divine DPS' } | Select-Object -First 1
+    }
+    Stop-DivineWindow $reopened
+    Write-Host 'Verified explicit update restart.'
 }
 finally {
     try {
         foreach ($process in Get-InstalledDivineProcess) {
-            $null = $process.CloseMainWindow()
-            $null = $process.WaitForExit(5000)
+            Stop-DivineWindow $process
         }
         if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {
             Invoke-InnoProgram $uninstaller

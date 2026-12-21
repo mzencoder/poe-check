@@ -82,7 +82,7 @@ func TestWindowsUI(t *testing.T) {
 		t.Fatalf("invalid main window bounds: %+v", bounds)
 	}
 	pack := func(x, y int32) uintptr { return uintptr(uint16(x)) | uintptr(uint16(y))<<16 }
-	if send(panel, wmNCHitTest, 0, pack((bounds.right+bounds.left)/2, bounds.top+10)) != 2 {
+	if send(panel, wmNCHitTest, 0, pack(bounds.left+60, bounds.top+10)) != 2 {
 		t.Fatal("main window is not draggable")
 	}
 	sendClick := func(x, y int) {
@@ -97,6 +97,15 @@ func TestWindowsUI(t *testing.T) {
 			t.Fatalf("missing %s button at %d,%d", action, x, y)
 		}
 		sendClick(x, y)
+	}
+	click("ele", 213, 25)
+	modePath := filepath.Join(dir, "DivineDPS", "damage-mode.txt")
+	if b, e := os.ReadFile(modePath); e != nil || string(b) != "elemental" {
+		t.Fatal("elemental preference", e)
+	}
+	click("phys", 170, 25)
+	if b, e := os.ReadFile(modePath); e != nil || string(b) != "physical" {
+		t.Fatal("physical preference", e)
 	}
 	click("demo", 96, 488)
 	if findChild(celebrationTitle) != 0 {
@@ -185,11 +194,32 @@ func TestWindowsUI(t *testing.T) {
 	if err := drawLayer(fake, frame, &pos); err != nil {
 		t.Fatal(err)
 	}
-	if ok, _, _ := getWindowRect.Call(fake, uintptr(unsafe.Pointer(&bounds))); ok == 0 ||
-		int(bounds.right-bounds.left) != frame.Rect.Dx() || int(bounds.bottom-bounds.top) != frame.Rect.Dy() {
-		t.Fatalf("invalid overlay bounds: %+v", bounds)
+	var overlayBounds winRect
+	if ok, _, _ := getWindowRect.Call(fake, uintptr(unsafe.Pointer(&overlayBounds))); ok == 0 ||
+		int(overlayBounds.right-overlayBounds.left) != frame.Rect.Dx() || int(overlayBounds.bottom-overlayBounds.top) != frame.Rect.Dy() {
+		t.Fatalf("invalid overlay bounds: %+v", overlayBounds)
 	}
-	postMessage.Call(panel, 0x0010, 0, 0) // WM_CLOSE
+	// Shell-less Windows runners fall back to minimizing the window.
+	for _, closeWindow := range []func(){
+		func() { click("close", 405, 25) },
+		func() { send(panel, 0x0010, 0, 0) },
+	} {
+		closeWindow()
+		if findChild(appTitle) != panel {
+			t.Fatal("close destroyed the running listener")
+		}
+		shown, _, _ := visible.Call(panel)
+		mini, _, _ := isIconic.Call(panel)
+		if shown != 0 && mini == 0 {
+			t.Fatal("close neither hid nor minimized the window")
+		}
+		t.Logf("closed to tray=%v, minimized fallback=%v", shown == 0, mini != 0)
+		send(panel, wmTray, 1, wmLButtonUp)
+		if shown, _, _ := visible.Call(panel); shown == 0 {
+			t.Fatal("tray click failed to restore app")
+		}
+	}
+	postMessage.Call(panel, wmExit, 0, 0)
 	select {
 	case err := <-done:
 		if err != nil {

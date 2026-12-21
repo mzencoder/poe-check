@@ -115,7 +115,7 @@ func (c *canvas) resultPage(t *tracker, i *ledger.Item) {
 		return
 	}
 	r := evaluate(i.Snapshot)
-	now := r.now.dps(physical)
+	now := r.now.dps(screen.kind())
 	prefix := "Снимок"
 	hue := mint
 	if i.Stale {
@@ -123,10 +123,10 @@ func (c *canvas) resultPage(t *tracker, i *ledger.Item) {
 		hue = coral
 	}
 	c.text(24, 136, 190, 14, true, hue, left, prefix+"   "+i.CapturedAt.Local().Format("02.01   15:04:05"))
-	c.text(213, 136, 207, 14, true, light, right, "Физ. DPS   "+display(now))
+	c.text(213, 136, 207, 14, true, light, right, screen.label("Физ. DPS   ", "Стих. DPS   ")+display(now))
 	quality := fmt.Sprintf("Качество %d%%", r.quality)
 	if r.reason == "" {
-		quality = "При 20%   " + display(r.physicalAt20().now) + " физ. DPS"
+		quality = "При 20%   " + display(r.rangeAt20(screen.kind()).now) + " " + screen.dpsLabel()
 	}
 	c.text(24, 162, 210, 14, false, light, left, quality)
 	c.text(233, 162, 187, 14, false, light, right, "Общий DPS   "+display(r.now.total()))
