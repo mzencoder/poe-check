@@ -42,9 +42,9 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{ap
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; IconIndex: 0
 
 [Run]
-Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; IconIndex: 0; Flags: nowait; Check: ShouldLaunchApp
+Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait; Check: ShouldLaunchApp
 
-Filename: "{app}\{#AppExe}"; Parameters: "--tray"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; IconIndex: 0; Flags: nowait; Check: RestartInTray
+Filename: "{app}\{#AppExe}"; Parameters: "--tray"; WorkingDir: "{app}"; Flags: nowait; Check: RestartInTray
 
 [Code]
 function RestartInTray: Boolean;
